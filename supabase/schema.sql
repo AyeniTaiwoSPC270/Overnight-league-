@@ -1,0 +1,341 @@
+-- Overnight League schema. Run once in the Supabase SQL editor, then run seed.sql.
+-- Safe to re-run on an empty project; it is NOT a migration for a live database.
+
+create extension if not exists pgcrypto with schema extensions;
+
+-- ---------- tables ----------
+create table seasons (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  status text not null default 'upcoming' check (status in ('upcoming','live','finished')),
+  created_at timestamptz not null default now()
+);
+
+create table players (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  pin_hash text,                       -- bcrypt via pgcrypto. NEVER selectable by the browser (see grants below).
+  is_admin boolean not null default false,
+  failed_attempts int not null default 0,
+  locked_until timestamptz
+);
+
+create table entries (                 -- a player's place in a season
+  id uuid primary key default gen_random_uuid(),
+  season_id uuid not null references seasons on delete cascade,
+  player_id uuid not null references players on delete cascade,
+  club_1 text,
+  club_2 text,
+  unique (season_id, player_id)
+);
+
+create table matches (
+  id uuid primary key default gen_random_uuid(),
+  season_id uuid not null references seasons on delete cascade,
+  match_no int not null,
+  slot int not null,
+  round int not null,
+  cycle int not null,
+  home_entry_id uuid not null references entries on delete cascade,
+  away_entry_id uuid not null references entries on delete cascade,
+  home_goals int,
+  away_goals int,
+  home_club text,
+  away_club text,
+  status text not null default 'scheduled' check (status in ('scheduled','final')),
+  approved_at timestamptz,
+  unique (season_id, match_no),
+  check (home_entry_id <> away_entry_id)
+);
+
+create table slots (                   -- started_at locks predictions for that slot
+  season_id uuid not null references seasons on delete cascade,
+  slot_no int not null,
+  started_at timestamptz,
+  primary key (season_id, slot_no)
+);
+
+create table submissions (
+  id uuid primary key default gen_random_uuid(),
+  match_id uuid not null references matches on delete cascade,
+  home_goals int not null check (home_goals between 0 and 30),
+  away_goals int not null check (away_goals between 0 and 30),
+  home_club text,
+  away_club text,
+  submitted_by uuid not null references players,
+  status text not null default 'pending' check (status in ('pending','approved','rejected')),
+  created_at timestamptz not null default now(),
+  reviewed_at timestamptz
+);
+-- At most one pending submission per match: a new one replaces the old one.
+create unique index submissions_one_pending on submissions (match_id) where status = 'pending';
+
+create table predictions (             -- Phase 2
+  id uuid primary key default gen_random_uuid(),
+  match_id uuid not null references matches on delete cascade,
+  player_id uuid not null references players on delete cascade,
+  home_goals int not null check (home_goals between 0 and 30),
+  away_goals int not null check (away_goals between 0 and 30),
+  points int,
+  created_at timestamptz not null default now(),
+  unique (match_id, player_id)
+);
+
+create table app_config (key text primary key, value text not null);
+-- Can a player predict a match they play in? One line to change: update app_config set value='false' where key='predict_own_match';
+insert into app_config values ('predict_own_match', 'true');
+
+-- ---------- access: read-only for the browser, writes only through the functions below ----------
+alter table seasons enable row level security;
+alter table players enable row level security;
+alter table entries enable row level security;
+alter table matches enable row level security;
+alter table slots enable row level security;
+alter table submissions enable row level security;
+alter table predictions enable row level security;
+alter table app_config enable row level security;
+
+create policy read_all on seasons for select using (true);
+create policy read_all on players for select using (true);
+create policy read_all on entries for select using (true);
+create policy read_all on matches for select using (true);
+create policy read_all on slots for select using (true);
+create policy read_all on submissions for select using (true);
+create policy read_all on predictions for select using (true);
+create policy read_all on app_config for select using (true);
+
+revoke all on all tables in schema public from anon, authenticated;
+grant select on seasons, entries, matches, slots, submissions, predictions, app_config to anon, authenticated;
+-- players: only these columns. pin_hash, failed_attempts and locked_until are not readable.
+grant select (id, name, is_admin) on players to anon, authenticated;
+
+-- ---------- internal helpers (not callable from the browser) ----------
+create or replace function _fail(msg text) returns jsonb language sql immutable as
+$$ select jsonb_build_object('ok', false, 'error', msg) $$;
+
+-- Returns NULL when the PIN is right, otherwise an error message.
+-- Why it returns text instead of raising: a raised error rolls back the failed-attempt counter,
+-- which would make the rate limit useless.
+create or replace function _check_pin(p_player uuid, p_pin text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare pl players%rowtype;
+begin
+  select * into pl from players where id = p_player for update;
+  if not found then return 'Unknown player'; end if;
+  if pl.locked_until is not null and pl.locked_until > now() then
+    return 'Too many wrong PINs. Try again in ' || ceil(extract(epoch from (pl.locked_until - now())) / 60)::int || ' min.';
+  end if;
+  if pl.locked_until is not null then   -- lock expired: start counting again
+    update players set failed_attempts = 0, locked_until = null where id = p_player;
+    pl.failed_attempts := 0;
+  end if;
+  if pl.pin_hash is null then return 'No PIN set yet. Ask the admin to set one.'; end if;
+  if p_pin is null or pl.pin_hash <> crypt(p_pin, pl.pin_hash) then
+    update players set
+      failed_attempts = pl.failed_attempts + 1,
+      locked_until = case when pl.failed_attempts + 1 >= 5 then now() + interval '15 minutes' else null end
+    where id = p_player;
+    return 'Wrong PIN';
+  end if;
+  update players set failed_attempts = 0, locked_until = null where id = p_player;
+  return null;
+end $$;
+
+-- There is one admin row. Returns NULL when the admin PIN is right.
+create or replace function _check_admin(p_pin text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare aid uuid;
+begin
+  select id into aid from players where is_admin order by name limit 1;
+  if aid is null then return 'No admin set up'; end if;
+  return _check_pin(aid, p_pin);
+end $$;
+
+create or replace function _finalize(p_match uuid, hg int, ag int, hc text, ac text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update matches set home_goals = hg, away_goals = ag, home_club = hc, away_club = ac,
+         status = 'final', approved_at = now() where id = p_match;
+  -- score predictions for this match (Phase 2): 3 exact, 1 right result, else 0
+  update predictions set points = case
+      when home_goals = hg and away_goals = ag then 3
+      when sign(home_goals - away_goals) = sign(hg - ag) then 1
+      else 0 end
+  where match_id = p_match;
+end $$;
+
+revoke execute on function _fail, _check_pin, _check_admin, _finalize from public, anon, authenticated;
+
+-- ---------- RPC: player ----------
+create or replace function submit_score(p_match uuid, p_player uuid, p_pin text, p_hg int, p_ag int, p_home_club text, p_away_club text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare err text; m matches%rowtype; he entries%rowtype; ae entries%rowtype;
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  select * into m from matches where id = p_match;
+  if not found then return _fail('Match not found'); end if;
+  if m.status = 'final' then return _fail('This match already has an approved result. Ask the admin to correct it.'); end if;
+  select * into he from entries where id = m.home_entry_id;
+  select * into ae from entries where id = m.away_entry_id;
+  if p_player not in (he.player_id, ae.player_id) then return _fail('You can only submit a score for a match you play in.'); end if;
+  if p_hg is null or p_ag is null or p_hg < 0 or p_ag < 0 or p_hg > 30 or p_ag > 30 then return _fail('Enter a score between 0 and 30.'); end if;
+  if p_home_club is not null and (he.club_1 is not null or he.club_2 is not null)
+     and p_home_club not in (coalesce(he.club_1, ''), coalesce(he.club_2, '')) then return _fail('Home club is not one of that player''s clubs.'); end if;
+  if p_away_club is not null and (ae.club_1 is not null or ae.club_2 is not null)
+     and p_away_club not in (coalesce(ae.club_1, ''), coalesce(ae.club_2, '')) then return _fail('Away club is not one of that player''s clubs.'); end if;
+
+  delete from submissions where match_id = p_match and status = 'pending';   -- the new one replaces the old
+  insert into submissions (match_id, home_goals, away_goals, home_club, away_club, submitted_by)
+  values (p_match, p_hg, p_ag, p_home_club, p_away_club, p_player);
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function submit_prediction(p_match uuid, p_player uuid, p_pin text, p_hg int, p_ag int)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare err text; m matches%rowtype; started timestamptz; own boolean;
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  select * into m from matches where id = p_match;
+  if not found then return _fail('Match not found'); end if;
+  if m.status = 'final' then return _fail('Match already played.'); end if;
+  select started_at into started from slots where season_id = m.season_id and slot_no = m.slot;
+  if started is not null then return _fail('Predictions for this slot are locked.'); end if;
+  if p_hg is null or p_ag is null or p_hg < 0 or p_ag < 0 or p_hg > 30 or p_ag > 30 then return _fail('Enter a score between 0 and 30.'); end if;
+  select exists (select 1 from entries e where e.id in (m.home_entry_id, m.away_entry_id) and e.player_id = p_player) into own;
+  if own and (select value from app_config where key = 'predict_own_match') <> 'true' then
+    return _fail('You cannot predict your own match.');
+  end if;
+  insert into predictions (match_id, player_id, home_goals, away_goals) values (p_match, p_player, p_hg, p_ag)
+  on conflict (match_id, player_id) do update set home_goals = excluded.home_goals, away_goals = excluded.away_goals;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- ---------- RPC: admin ----------
+create or replace function verify_admin(p_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_pin);
+  if err is not null then return _fail(err); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function approve_submission(p_sub uuid, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; s submissions%rowtype;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  select * into s from submissions where id = p_sub and status = 'pending';
+  if not found then return _fail('That submission is no longer pending.'); end if;
+  perform _finalize(s.match_id, s.home_goals, s.away_goals, s.home_club, s.away_club);
+  update submissions set status = 'approved', reviewed_at = now() where id = p_sub;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function edit_and_approve(p_sub uuid, p_admin_pin text, p_hg int, p_ag int, p_home_club text, p_away_club text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; s submissions%rowtype;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if p_hg is null or p_ag is null or p_hg < 0 or p_ag < 0 or p_hg > 30 or p_ag > 30 then return _fail('Enter a score between 0 and 30.'); end if;
+  select * into s from submissions where id = p_sub and status = 'pending';
+  if not found then return _fail('That submission is no longer pending.'); end if;
+  perform _finalize(s.match_id, p_hg, p_ag, p_home_club, p_away_club);
+  update submissions set status = 'approved', reviewed_at = now(), home_goals = p_hg, away_goals = p_ag,
+         home_club = p_home_club, away_club = p_away_club where id = p_sub;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function reject_submission(p_sub uuid, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  update submissions set status = 'rejected', reviewed_at = now() where id = p_sub and status = 'pending';
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Admin enters or corrects a result directly (forfeit = 0-3 loss for the player who missed the slot).
+create or replace function admin_set_result(p_match uuid, p_admin_pin text, p_hg int, p_ag int, p_home_club text, p_away_club text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if p_hg is null or p_ag is null or p_hg < 0 or p_ag < 0 or p_hg > 30 or p_ag > 30 then return _fail('Enter a score between 0 and 30.'); end if;
+  if not exists (select 1 from matches where id = p_match) then return _fail('Match not found'); end if;
+  perform _finalize(p_match, p_hg, p_ag, p_home_club, p_away_club);
+  update submissions set status = 'rejected', reviewed_at = now() where match_id = p_match and status = 'pending';
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Undo a result (puts the match back to scheduled).
+create or replace function clear_result(p_match uuid, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  update matches set home_goals = null, away_goals = null, home_club = null, away_club = null,
+         status = 'scheduled', approved_at = null where id = p_match;
+  update predictions set points = null where match_id = p_match;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function reset_pin(p_player uuid, p_new_pin text, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if p_new_pin is null or p_new_pin !~ '^[0-9]{4,6}$' then return _fail('A PIN is 4 to 6 digits.'); end if;
+  update players set pin_hash = crypt(p_new_pin, gen_salt('bf')), failed_attempts = 0, locked_until = null where id = p_player;
+  if not found then return _fail('Unknown player'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function rename_player(p_player uuid, p_name text, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if p_name is null or length(trim(p_name)) = 0 or length(p_name) > 30 then return _fail('Name must be 1 to 30 characters.'); end if;
+  update players set name = trim(p_name) where id = p_player;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function set_clubs(p_entry uuid, p_club_1 text, p_club_2 text, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  update entries set club_1 = nullif(trim(p_club_1), ''), club_2 = nullif(trim(p_club_2), '') where id = p_entry;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Mark a slot as started (locks its predictions) or undo it.
+create or replace function set_slot_started(p_season uuid, p_slot int, p_started boolean, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  update slots set started_at = case when p_started then coalesce(started_at, now()) else null end
+   where season_id = p_season and slot_no = p_slot;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Functions the browser may call (the helpers above stay private).
+grant execute on function submit_score, submit_prediction, verify_admin, approve_submission, edit_and_approve,
+  reject_submission, admin_set_result, clear_result, reset_pin, rename_player, set_clubs, set_slot_started
+  to anon, authenticated;
+
+-- Live updates for the big screen.
+alter publication supabase_realtime add table matches, submissions, slots;

@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+/* Design tokens from the handoff (section 10). Use as bg-surface, text-ink-muted, border-line... */
+@theme {
+  --color-bg: #0a0d13;
+  --color-surface: #121822;
+  --color-raised: #1b2330;
+  --color-line: #2a3445;
+  --color-ink: #f3f6fa;
+  --color-ink-muted: #95a1b4;
+  --color-brand: #2a5ff0;
+  --color-brand-bright: #6b95ff;
+  --color-lime: #b8f33a;
+  --color-live: #ff4053;
+  --color-draw: #c3cbd6;
+  --font-display: "Barlow Condensed", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --radius-badge: 2px;
+  --radius-card: 6px;
+}
+
+html, body { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-size: 15px; line-height: 22px; }
+body { margin: 0; }
+table { font-variant-numeric: tabular-nums; font-size: 14px; line-height: 20px; }
+:focus-visible { outline: 2px solid var(--color-lime); outline-offset: 2px; }
+button, a, select, input { min-height: 44px; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Labels: Barlow Condensed, uppercase, letter-spaced */
+.label { font-family: var(--font-display); font-weight: 700; font-size: 12px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-ink-muted); }
+.display { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; }

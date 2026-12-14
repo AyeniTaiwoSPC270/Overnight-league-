@@ -1,0 +1,58 @@
+// One place that loads the season, keeps it fresh and derives the numbers every page needs.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { store, isDemo } from './data.js'
+import { computeTable, computeAwards, computeRatings, computeH2H } from './stats.js'
+
+const Ctx = createContext(null)
+export const useLeague = () => useContext(Ctx)
+
+export function LeagueProvider({ children }) {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
+  // Admin PIN lives only in memory for this tab. It is never written to storage.
+  const [adminPin, setAdminPin] = useState(null)
+  const timer = useRef(null)
+
+  const refresh = useCallback(async () => {
+    try { setData(await store.load()); setError(null) } catch (e) { setError(e.message) }
+  }, [])
+
+  useEffect(() => {
+    refresh()
+    // Debounce bursts of realtime events into a single reload.
+    const off = store.subscribe(() => { clearTimeout(timer.current); timer.current = setTimeout(refresh, 300) })
+    return () => { clearTimeout(timer.current); off() }
+  }, [refresh])
+
+  const derived = useMemo(() => {
+    if (!data) return null
+    const finals = data.matches.filter((m) => m.status === 'final')
+    const players = data.players
+    const table = computeTable(players, finals)
+    return {
+      finals, table,
+      ratings: computeRatings(players, finals, table),
+      awards: computeAwards(players, finals),
+      h2h: computeH2H(players, finals),
+      nameOf: (id) => players.find((p) => p.id === id)?.name ?? '?',
+      pendingByMatch: new Map(data.submissions.map((s) => [s.matchId, s])),
+    }
+  }, [data])
+
+  // Wrap an action so the page refreshes after it succeeds.
+  const act = useCallback((fn) => async (...a) => { const r = await fn(...a); await refresh(); return r }, [refresh])
+
+  const value = useMemo(() => ({
+    data, error, isDemo, refresh, ...(derived || {}), adminPin,
+    unlockAdmin: async (pin) => { await store.verifyAdmin(pin); setAdminPin(pin) },
+    lockAdmin: () => setAdminPin(null),
+    actions: {
+      submitScore: act(store.submitScore), approve: act(store.approve), editApprove: act(store.editApprove),
+      reject: act(store.reject), setResult: act(store.setResult), clearResult: act(store.clearResult),
+      resetPin: act(store.resetPin), renamePlayer: act(store.renamePlayer), setClubs: act(store.setClubs),
+      setSlotStarted: act(store.setSlotStarted),
+    },
+  }), [data, error, derived, adminPin, refresh, act])
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
