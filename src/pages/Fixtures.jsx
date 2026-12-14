@@ -5,10 +5,10 @@ import { Badge, Card, Loading, PageTitle } from '../components/ui.jsx'
 export function MatchRow({ m, nameOf, pending }) {
   const final = m.status === 'final'
   return (
-    <div className="grid grid-cols-[2.5rem_1fr_auto_1fr_5rem] items-center gap-2 py-2 border-t border-line first:border-t-0">
+    <div className="grid grid-cols-[2rem_1fr_auto_1fr_auto] items-center gap-2 py-2 border-t border-line first:border-t-0">
       <span className="label">#{m.no}</span>
       <span className="text-right truncate font-semibold">{nameOf(m.home)}</span>
-      <span className={`display text-[20px] px-2 min-w-[4.5rem] text-center ${final ? 'text-lime' : 'text-ink-muted'}`}>
+      <span className={`display text-[20px] px-2 min-w-[3.5rem] text-center ${final ? 'text-lime' : 'text-ink-muted'}`}>
         {final ? `${m.hg} – ${m.ag}` : 'v'}
       </span>
       <span className="truncate font-semibold">{nameOf(m.away)}</span>

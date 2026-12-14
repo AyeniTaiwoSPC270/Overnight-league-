@@ -1,0 +1,85 @@
+import { Link, useParams } from 'react-router-dom'
+import { useLeague } from '../lib/League.jsx'
+import { Badge, Card, FormPills, Loading, PageTitle, Streak } from '../components/ui.jsx'
+import { awardRows, f2 } from '../lib/awardList.js'
+
+function Stat({ label, value }) {
+  return <div className="bg-raised border border-line rounded-[6px] p-3"><p className="label">{label}</p><p className="display text-[28px] leading-8">{value}</p></div>
+}
+
+function Profile({ id }) {
+  const { data, table, ratings, awards, nameOf } = useLeague()
+  const p = data.players.find((x) => x.id === id)
+  const row = table.find((r) => r.id === id)
+  if (!p) return <p className="text-ink-muted">Player not found. <Link to="/players" className="text-brand-bright">Back to players</Link></p>
+  const log = ratings.get(id)
+  const won = awardRows(awards).filter((a) => a.name === p.name)
+  const h = row.halves
+  return (
+    <>
+      <PageTitle title={p.name} sub={p.clubs.length ? p.clubs.join(' · ') : 'Clubs not set'} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+        <Stat label="Position" value={row.mp ? row.pos : '-'} /><Stat label="Points" value={row.pts} />
+        <Stat label="PPG" value={row.ppg.toFixed(2)} /><Stat label="Win %" value={`${Math.round(row.winPct * 100)}%`} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card title="Form">
+          <div className="space-y-2">
+            <p><FormPills form={row.form} /></p>
+            <p>Current streak: <Streak streak={row.streak} /></p>
+            <p>Best win streak: {row.bestWinStreak}</p>
+            <p>Best unbeaten run: {row.bestUnbeaten}</p>
+            <p>Longest losing run: {row.longestLosing}</p>
+            <p>Trend: {h.trend}</p>
+            <p>Strength (composite): {row.composite.toFixed(2)}</p>
+          </div>
+        </Card>
+        <Card title="Home and away">
+          <p>Home PPG: {row.homePpg.toFixed(2)}</p>
+          <p>Away PPG: {row.awayPpg.toFixed(2)}</p>
+          <p className="mt-2 text-lime">{row.homeAway}</p>
+          <p className="mt-4">Goals {row.gf} for · {row.ga} against · GD {row.gd > 0 ? '+' : ''}{row.gd}</p>
+          <p>Clean sheets: {row.cleanSheets}</p>
+        </Card>
+        <Card title="Awards won">
+          {won.length ? won.map((a) => <p key={a.title} className="py-1 border-t border-line first:border-t-0">{a.title} <span className="text-lime text-[13px]">{a.detail}</span></p>) : <p className="text-ink-muted">None yet.</p>}
+        </Card>
+        <Card title="Results" className="lg:col-span-3" pad={false}>
+          {log.length === 0 ? <p className="p-4 text-ink-muted">No matches played.</p> : (
+            <div className="overflow-x-auto"><table className="w-full min-w-[480px]">
+              <thead className="bg-raised"><tr>{['Match', 'Slot', 'Venue', 'Opponent', 'Score', 'Result', 'Rating'].map((h) => <th key={h} className="label !text-ink text-left px-3 py-2">{h}</th>)}</tr></thead>
+              <tbody>{[...log].reverse().map((g) => (
+                <tr key={g.matchId} className="border-t border-line">
+                  <td className="px-3 py-2">#{g.no}</td><td className="px-3 py-2">{g.slot}</td><td className="px-3 py-2">{g.venue === 'H' ? 'Home' : 'Away'}</td>
+                  <td className="px-3 py-2">{nameOf(g.opp)}</td><td className="px-3 py-2">{g.gf} – {g.ga}</td>
+                  <td className="px-3 py-2"><FormPills form={[g.res]} /></td><td className="px-3 py-2">{f2(g.adj)}</td>
+                </tr>))}</tbody>
+            </table></div>
+          )}
+        </Card>
+      </div>
+    </>
+  )
+}
+
+export default function Players() {
+  const { id } = useParams()
+  const { data, table, error } = useLeague()
+  if (!data || !table) return <Loading error={error} />
+  if (id) return <Profile id={id} />
+  return (
+    <>
+      <PageTitle title="Players" sub={`${data.players.length} in the league`} />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {table.map((r) => (
+          <Link key={r.id} to={`/players/${r.id}`} className="block bg-surface border border-line rounded-[6px] p-4 hover:bg-raised">
+            <div className="flex justify-between"><p className="display text-[22px]">{r.name}</p><Badge kind="ft">#{r.pos}</Badge></div>
+            <p className="text-ink-muted text-[13px] mb-2">{data.players.find((p) => p.id === r.id).clubs.join(' · ') || 'Clubs not set'}</p>
+            <FormPills form={r.form} />
+            <p className="mt-2 text-[13px]">{r.pts} pts · {r.mp} played</p>
+          </Link>
+        ))}
+      </div>
+    </>
+  )
+}
