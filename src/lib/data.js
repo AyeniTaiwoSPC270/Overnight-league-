@@ -103,6 +103,7 @@ function makeSupabaseStore() {
     submitPrediction: (a) => rpc('submit_prediction', { p_match: a.matchId, p_player: a.playerId, p_pin: a.pin, p_hg: a.hg, p_ag: a.ag }),
     // Reading your own picks needs your PIN, because other people's picks stay hidden until the slot starts.
     async myPredictions(playerId, pin) { return (await rpc('my_predictions', { p_player: playerId, p_pin: pin })).predictions },
+    async adminPredictions(seasonId, pin) { return (await rpc('admin_predictions', { p_season: seasonId, p_admin_pin: pin })).predictions },
     addPlayer: (name, pin) => rpc('add_player', { p_name: name, p_admin_pin: pin }),
     finishSeason: (seasonId, pin) => rpc('finish_season', { p_season: seasonId, p_admin_pin: pin }),
     // playerIds order = player numbers 1..n in the fixtures.
@@ -194,6 +195,7 @@ function makeDemoStore() {
       if (pin !== PLAYER_PIN) throw new Error('Wrong PIN')
       return state.predictions.filter((x) => x.playerId === playerId).map((x) => ({ matchId: x.matchId, hg: x.hg, ag: x.ag }))
     },
+    async adminPredictions(_seasonId, pin) { adminOk(pin); return structuredClone(state.predictions) },
     async addPlayer(name, pin) { adminOk(pin); if (!name.trim()) throw new Error('Name must be 1 to 30 characters.'); const id = `p${Date.now()}`; state.extras = [...(state.extras || []), { id, name: name.trim(), entryId: `e${id}`, clubs: [] }]; save(); return { ok: true, id } },
     async addSlot(_seasonId, pairs, pin) {
       adminOk(pin)

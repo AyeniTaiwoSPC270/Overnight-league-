@@ -505,3 +505,17 @@ begin
 end $$;
 
 grant execute on function add_slot(uuid, jsonb, text), add_cycle(uuid, text), remove_slot(uuid, int, text) to anon, authenticated;
+
+-- Admin can read every prediction, including those still hidden from players. PIN-checked.
+create or replace function admin_predictions(p_season uuid, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  return jsonb_build_object('ok', true, 'predictions', coalesce((
+    select jsonb_agg(jsonb_build_object('id', pr.id, 'matchId', pr.match_id, 'playerId', pr.player_id,
+                                        'hg', pr.home_goals, 'ag', pr.away_goals, 'points', pr.points))
+    from predictions pr join matches m on m.id = pr.match_id where m.season_id = p_season), '[]'::jsonb));
+end $$;
+grant execute on function admin_predictions(uuid, text) to anon, authenticated;

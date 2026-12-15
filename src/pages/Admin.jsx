@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const TABS = ['Approvals', 'Results', 'Players', 'Slots', 'Fixtures', 'Seasons']
+const TABS = ['Approvals', 'Results', 'Predictions', 'Players', 'Slots', 'Fixtures', 'Seasons']
 
 // Runs an admin action and shows its error (wrong PIN, lockout...) instead of failing silently.
 function useRun() {
@@ -132,6 +132,63 @@ function Slots() {
         ))}
       </div>
     </Card>
+  )
+}
+
+// Every prediction, including ones still hidden from players. Read through a PIN-checked function.
+function PredictionsAdmin() {
+  const { data, adminPin, actions, nameOf } = useLeague()
+  const [preds, setPreds] = useState(null)
+  const [err, setErr] = useState('')
+  const firstOpen = data.slots.find((s) => !s.startedAt)?.slot ?? data.slots[data.slots.length - 1].slot
+  const [slot, setSlot] = useState(firstOpen)
+  const load = async () => { setErr(''); try { setPreds(await actions.adminPredictions(data.season.id, adminPin)) } catch (e) { setErr(e.message) } }
+  // Reload whenever the season data changes (a result approved, a slot started...).
+  useEffect(() => { load() }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (err) return <Err err={err} />
+  if (!preds) return <Loading />
+  const matches = data.matches.filter((m) => m.slot === slot)
+  const started = data.slots.find((s) => s.slot === slot)?.startedAt
+  const eligible = (m, p) => data.config.predictOwnMatch || ![m.home, m.away].includes(p.id)
+  const mine = (matchId, pid) => preds.find((x) => x.matchId === matchId && x.playerId === pid)
+  // How many of this slot's matches each player has predicted
+  const progress = data.players.map((p) => ({ p, done: matches.filter((m) => eligible(m, p) && mine(m.id, p.id)).length, of: matches.filter((m) => eligible(m, p)).length }))
+  return (
+    <div className="space-y-4">
+      <Card title="Predictions" right={<button className="underline" onClick={load}>Refresh</button>}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Field label="Slot">
+            <select className={`${inputCls} !w-40`} value={slot} onChange={(e) => setSlot(Number(e.target.value))}>
+              {data.slots.map((s) => <option key={s.slot} value={s.slot}>Slot {s.slot}{s.startedAt ? ' (started)' : ''}</option>)}
+            </select>
+          </Field>
+          <Badge kind={started ? 'approved' : 'pending'}>{started ? 'Started: picks are public' : 'Open: picks are hidden from players'}</Badge>
+          <span className="text-ink-muted text-[13px]">{preds.length} predictions this season</span>
+        </div>
+        <div className="flex flex-wrap gap-2 mt-4">
+          {progress.map(({ p, done, of }) => (
+            <span key={p.id} className={`px-2 py-1 rounded-[2px] border text-[13px] ${done === of ? 'border-lime text-lime' : 'border-line text-ink-muted'}`}>{p.name} {done}/{of}</span>
+          ))}
+        </div>
+      </Card>
+      {matches.map((m) => (
+        <Card key={m.id} title={`#${m.no} · ${nameOf(m.home)} v ${nameOf(m.away)}`} right={m.status === 'final' ? `Result ${m.hg}–${m.ag}` : 'Not played'}>
+          <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-4">
+            {data.players.map((p) => {
+              const x = mine(m.id, p.id)
+              return (
+                <div key={p.id} className="flex items-center justify-between py-1.5 border-t border-line">
+                  <span className="truncate">{p.name}</span>
+                  {!eligible(m, p) ? <span className="text-ink-muted text-[13px]">own match</span>
+                    : x ? <span className="display text-[18px] text-lime">{x.hg}–{x.ag}{x.points !== null && x.points !== undefined && <span className="text-ink-muted text-[13px]"> +{x.points}</span>}</span>
+                    : <span className="text-ink-muted text-[13px]">no pick</span>}
+                </div>
+              )
+            })}
+          </div>
+        </Card>
+      ))}
+    </div>
   )
 }
 
@@ -289,6 +346,7 @@ export default function Admin() {
         {tab === 'Results' && <Results />}
         {tab === 'Players' && <div className="grid gap-4 lg:grid-cols-2">{data.players.map((p) => <PlayerRow key={p.id + p.name} p={p} />)}</div>}
         {tab === 'Slots' && <Slots />}
+        {tab === 'Predictions' && <PredictionsAdmin />}
         {tab === 'Fixtures' && <FixturesAdmin />}
         {tab === 'Seasons' && <SeasonsAdmin />}
       </AdminGate>

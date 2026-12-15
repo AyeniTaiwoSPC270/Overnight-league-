@@ -48,6 +48,7 @@ Import the repo, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as environ
 Home, Table, Fixtures, Submit score, Players and profiles, Head-to-head, Awards, **Predictions**, **Title race**, **Seasons**, **All-time**, **Hall of fame**, Admin.
 
 - **Predictions:** players unlock with their PIN, predict every match in a slot before the admin starts it (Admin, Slots). 3 points for the exact score, 1 for the right result. Picks stay hidden from everyone else until the slot starts, enforced in the database.
+- **Admin, Predictions tab:** the admin sees every pick by every player, including hidden ones, and who has not predicted yet.
 - **Title race:** points each player can still reach, who can still win, who is out, and points the leader needs to clinch.
 - **Growing a season:** Admin, Fixtures. Add another cycle (a copy of cycle 1; home and away swap on even cycles), add a custom slot with the pairings you pick (a player once per slot), or remove the last slot if nothing in it has been played.
 - **Seasons:** Admin, Seasons. Finish the current season, add any new players, pick an even number of players and start the next season. Fixtures are generated (circle method) and clubs carry over. Finished seasons stay in the archive.
