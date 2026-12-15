@@ -136,6 +136,49 @@ function Revealed() {
   )
 }
 
+// Title pick: who does each player back to win the league? Public (it is a guess, not a score) and
+// changeable while the season is live, so the crowd's view moves week to week.
+function TitlePick() {
+  const { data, table, nameOf, actions } = useLeague()
+  const [playerId, setPlayerId] = useState('')
+  const [pin, setPin] = useState('')
+  const [pickId, setPickId] = useState('')
+  const [msg, setMsg] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const picks = data.titlePicks || []
+  const live = data.season.status === 'live'
+  const counts = data.players.map((p) => ({ ...p, n: picks.filter((x) => x.pickId === p.id).length })).sort((a, b) => b.n - a.n)
+  const top = Math.max(1, ...counts.map((c) => c.n))
+  const leader = table?.[0]?.mp ? table[0] : null
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setMsg(null)
+    try { await actions.setTitlePick({ seasonId: data.season.id, playerId, pin, pickId }); setMsg({ ok: true, text: `Saved. You back ${nameOf(pickId)}.` }) }
+    catch (x) { setMsg({ ok: false, text: x.message }) } finally { setBusy(false) }
+  }
+  return (
+    <Card title="Title pick" right={`${picks.length} of ${data.players.length} have picked`}>
+      <p className="text-ink-muted mb-3">Who wins the league? Change your pick any week.{leader ? ` Right now ${leader.name} leads the table.` : ''}</p>
+      <div className="space-y-2 mb-4">
+        {counts.map((c) => (
+          <div key={c.id} className="flex items-center gap-3">
+            <span className="w-24 shrink-0 font-semibold truncate">{c.name}</span>
+            <span className="flex-1 h-5 bg-raised rounded-[2px] overflow-hidden"><span className="block h-full bg-brand" style={{ width: `${(c.n / top) * 100}%` }} /></span>
+            <span className="w-6 text-right">{c.n}</span>
+          </div>))}
+      </div>
+      {live ? (
+        <form onSubmit={save} className="grid gap-3 sm:grid-cols-4 items-end">
+          <Field label="You"><select className={inputCls} value={playerId} onChange={(e) => setPlayerId(e.target.value)} required><option value="">Choose</option>{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+          <Field label="PIN"><input className={inputCls} type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} required /></Field>
+          <Field label="Champion"><select className={inputCls} value={pickId} onChange={(e) => setPickId(e.target.value)} required><option value="">Choose</option>{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+          <button className={btnPrimary} disabled={busy || !playerId || !pin || !pickId}>Save pick</button>
+        </form>
+      ) : <p className="text-ink-muted">The season is finished, so picks are closed.</p>}
+      {msg && <p className={`mt-3 ${msg.ok ? 'text-lime' : 'text-live'}`}>{msg.text}</p>}
+    </Card>
+  )
+}
+
 export default function Predictions() {
   const { data, predictionBoard, error } = useLeague()
   if (!data || !predictionBoard) return <Loading error={error} />
@@ -143,6 +186,7 @@ export default function Predictions() {
     <>
       <PageTitle title="Predictions" sub="Locks when the slot starts" />
       <div className="space-y-4">
+        <TitlePick />
         <Entry />
         <Board />
         <Revealed />

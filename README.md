@@ -72,3 +72,4 @@ All three phases are built. Not built: the prize pool (deliberately kept off the
 - **Player of the Round**: a lime banner on Home once every match of a slot is approved, with a share card.
 - **Badges and a one-line quip** on each player profile (`src/lib/fun.js`).
 - **Season recap**: on Seasons, once the admin finishes a season, tap a player to play their tap-through story (record, goals, best and worst night, rivals, awards, predictions, persona). Each slide can be shared or saved as a Story PNG.
+- **Title pick**: on Predictions, each player backs who wins the league and can change it any week while the season is live. Picks are public (a guess, not a score). Table `title_picks`, function `set_title_pick`.

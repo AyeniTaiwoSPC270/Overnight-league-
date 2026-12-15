@@ -37,7 +37,7 @@ function makeSupabaseStore() {
       // The live season if there is one, else the latest (for example right after finishing a season).
       const season = seasons.find((x) => x.status === 'live') ?? seasons[0]
       if (!season) throw new Error('No season found. Did you run seed.sql?')
-      const [entries, matches, subs, slots, preds, cfg, everyone] = await Promise.all([
+      const [entries, matches, subs, slots, preds, cfg, everyone, picks] = await Promise.all([
         sb.from('entries').select('id,clubs,player:players(id,name)').eq('season_id', season.id).then(must),
         sb.from('matches').select('*').eq('season_id', season.id).order('match_no').then(must),
         sb.from('submissions').select('*, match:matches!inner(season_id)').eq('match.season_id', season.id).eq('status', 'pending').then(must),
@@ -45,6 +45,7 @@ function makeSupabaseStore() {
         sb.from('predictions').select('id,match_id,player_id,home_goals,away_goals,points,match:matches!inner(season_id)').eq('match.season_id', season.id).then(must),
         sb.from('app_config').select('key,value').then(must),
         sb.from('players').select('id,name').eq('is_admin', false).order('name').then(must),
+        sb.from('title_picks').select('player_id,pick_id').eq('season_id', season.id).then(must),
       ])
       const byEntry = new Map(entries.map((e) => [e.id, e.player.id]))
       return {
@@ -61,6 +62,7 @@ function makeSupabaseStore() {
         submissions: subs.map((s) => ({ id: s.id, matchId: s.match_id, hg: s.home_goals, ag: s.away_goals, homeClub: s.home_club, awayClub: s.away_club, by: s.submitted_by, createdAt: s.created_at })),
         slots: slots.map((s) => ({ slot: s.slot_no, startedAt: s.started_at })),
         predictions: preds.map((x) => ({ id: x.id, matchId: x.match_id, playerId: x.player_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
+        titlePicks: picks.map((x) => ({ playerId: x.player_id, pickId: x.pick_id })),
         allPlayers: everyone, seasons, config: { predictOwnMatch: (cfg.find((c) => c.key === 'predict_own_match')?.value ?? 'true') === 'true' },
       }
     },
@@ -87,7 +89,7 @@ function makeSupabaseStore() {
     // Live updates: any change to results, submissions or slots triggers a reload.
     subscribe(onChange) {
       const ch = sb.channel('league')
-      for (const table of ['matches', 'submissions', 'slots', 'predictions']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
+      for (const table of ['matches', 'submissions', 'slots', 'predictions', 'title_picks']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
       ch.subscribe()
       return () => sb.removeChannel(ch)
     },
@@ -102,6 +104,7 @@ function makeSupabaseStore() {
     renamePlayer: (playerId, name, pin) => rpc('rename_player', { p_player: playerId, p_name: name, p_admin_pin: pin }),
     setClubs: (entryId, clubs, pin) => rpc('set_clubs', { p_entry: entryId, p_clubs: clubs, p_admin_pin: pin }),
     setSlotStarted: (seasonId, slot, started, pin) => rpc('set_slot_started', { p_season: seasonId, p_slot: slot, p_started: started, p_admin_pin: pin }),
+    setTitlePick: (a) => rpc('set_title_pick', { p_season: a.seasonId, p_player: a.playerId, p_pin: a.pin, p_pick: a.pickId }),
     submitPrediction: (a) => rpc('submit_prediction', { p_match: a.matchId, p_player: a.playerId, p_pin: a.pin, p_hg: a.hg, p_ag: a.ag }),
     // Reading your own picks needs your PIN, because other people's picks stay hidden until the slot starts.
     async myPredictions(playerId, pin) { return (await rpc('my_predictions', { p_player: playerId, p_pin: pin })).predictions },
@@ -149,7 +152,7 @@ function makeDemoStore() {
       season: { id: 'demo', name: 'Season 2', status: 'live' }, players, matches,
       submissions: [{ id: 's1', matchId: 'm25', hg: 2, ag: 1, homeClub: 'Club 1A', awayClub: 'Club 5B', by: 'p1', createdAt: new Date().toISOString() }],
       slots: Array.from({ length: 14 }, (_, i) => ({ slot: i + 1, startedAt: i < 6 ? new Date(2026, 11, i + 1).toISOString() : null })),
-      predictions: [], myPicks: [], archive: [], extras: [], config: { predictOwnMatch: true },
+      predictions: [], titlePicks: [], myPicks: [], archive: [], extras: [], config: { predictOwnMatch: true },
       seasons: [{ id: 'demo', name: 'Season 2', status: 'live' }],
     }
   }
@@ -182,6 +185,13 @@ function makeDemoStore() {
       const done = (ps, ms) => ms.filter((m) => m.status === 'final').map((m) => ({ id: m.id, no: m.no, slot: m.slot, cycle: m.cycle, home: m.home, away: m.away, hg: m.hg, ag: m.ag }))
       return [...state.archive, { season: state.season, players: state.players, matches: state.matches }]
         .map((x) => ({ season: x.season, players: x.players.map((p) => ({ id: p.id, name: p.name })), matches: done(x.players, x.matches), predictions: (x.predictions || state.predictions || []).filter((q) => x.matches.some((m) => m.id === q.matchId)) }))
+    },
+    async setTitlePick(a) {
+      if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      if (state.season.status !== 'live') throw new Error('This season is finished.')
+      state.titlePicks = (state.titlePicks || []).filter((x) => x.playerId !== a.playerId)
+      state.titlePicks.push({ playerId: a.playerId, pickId: a.pickId })
+      save(); return { ok: true }
     },
     async submitPrediction(a) {
       if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
@@ -250,7 +260,7 @@ function makeDemoStore() {
       state.players = chosen
       state.matches = generateFixtures(chosen.length).map((f) => ({ id: `${id}m${f.matchNo}`, no: f.matchNo, slot: f.slot, round: f.round, cycle: f.cycle, home: chosen[f.home - 1].id, away: chosen[f.away - 1].id, homeEntry: chosen[f.home - 1].entryId, awayEntry: chosen[f.away - 1].entryId, hg: null, ag: null, homeClub: null, awayClub: null, status: 'scheduled', approvedAt: null }))
       state.slots = Array.from({ length: Math.max(...state.matches.map((m) => m.slot)) }, (_, i) => ({ slot: i + 1, startedAt: null }))
-      state.submissions = []; state.predictions = []
+      state.submissions = []; state.predictions = []; state.titlePicks = []
       save(); return { ok: true, id }
     },
     subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb) },

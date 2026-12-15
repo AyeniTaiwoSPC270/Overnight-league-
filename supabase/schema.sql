@@ -519,3 +519,36 @@ begin
     from predictions pr join matches m on m.id = pr.match_id where m.season_id = p_season), '[]'::jsonb));
 end $$;
 grant execute on function admin_predictions(uuid, text) to anon, authenticated;
+
+-- ---------- Title pick (weekly guess at the champion) ----------
+-- Title pick: each player says who they think wins the league. One pick per player per season,
+-- changeable any time while the season is live. Public by design: it is a guess, not a score.
+create table if not exists title_picks (
+  season_id uuid not null references seasons on delete cascade,
+  player_id uuid not null references players on delete cascade,
+  pick_id uuid not null references players on delete cascade,
+  updated_at timestamptz not null default now(),
+  primary key (season_id, player_id)
+);
+alter table title_picks enable row level security;
+drop policy if exists read_all on title_picks;
+create policy read_all on title_picks for select using (true);
+grant select on title_picks to anon, authenticated;
+
+create or replace function set_title_pick(p_season uuid, p_player uuid, p_pin text, p_pick uuid)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare err text; st text;
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  select status into st from seasons where id = p_season;
+  if st is null then return _fail('Season not found'); end if;
+  if st <> 'live' then return _fail('This season is finished.'); end if;
+  if not exists (select 1 from entries where season_id = p_season and player_id = p_player) then return _fail('You are not in this season.'); end if;
+  if not exists (select 1 from entries where season_id = p_season and player_id = p_pick) then return _fail('That player is not in this season.'); end if;
+  insert into title_picks (season_id, player_id, pick_id) values (p_season, p_player, p_pick)
+  on conflict (season_id, player_id) do update set pick_id = excluded.pick_id, updated_at = now();
+  return jsonb_build_object('ok', true);
+end $$;
+
+alter publication supabase_realtime add table title_picks;
