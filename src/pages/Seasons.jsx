@@ -1,18 +1,25 @@
+import { useState } from 'react'
+import { Play } from 'lucide-react'
 import { useLeague, useHistory } from '../lib/League.jsx'
 import { computeTable } from '../lib/stats.js'
+import { computeRecap } from '../lib/fun.js'
+import Recap from '../components/Recap.jsx'
 import { Badge, Card, Loading, PageTitle } from '../components/ui.jsx'
 
 export default function Seasons() {
   const { data, error: e1 } = useLeague()
   const { history, error: e2 } = useHistory()
+  const [open, setOpen] = useState(null) // { rec, seasonName }
   if (!data || !history) return <Loading error={e1 || e2} />
   const seasons = [...history].reverse() // newest first
   return (
     <>
       <PageTitle title="Seasons" sub={`${history.length} season${history.length === 1 ? '' : 's'}`} />
       <div className="grid gap-4 lg:grid-cols-2">
-        {seasons.map(({ season, players, matches }) => {
+        {seasons.map(({ season, players, matches, predictions }) => {
           const table = computeTable(players, matches)
+          // Recaps unlock when the admin finishes the season, so every number in them is final.
+          const recaps = season.status === 'finished' && matches.length ? computeRecap(players, matches, predictions || []) : null
           return (
             <Card key={season.id} title={season.name} right={<Badge kind={season.status === 'finished' ? 'ft' : 'approved'}>{season.status === 'finished' ? 'Finished' : season.status === 'live' ? 'Live' : 'Upcoming'}</Badge>} pad={false}>
               {matches.length === 0 ? <p className="p-4 text-ink-muted">No results yet.</p> : (
@@ -26,11 +33,24 @@ export default function Seasons() {
                     </tr>))}</tbody>
                 </table>
               )}
+              {recaps && (
+                <div className="p-4 border-t border-line">
+                  <p className="label mb-2">Season recap</p>
+                  <div className="flex flex-wrap gap-2">
+                    {recaps.map((rec) => (
+                      <button key={rec.id} onClick={() => setOpen({ rec, seasonName: season.name })} className="display bg-raised border border-line rounded-[6px] h-10 px-3 tracking-[0.06em] inline-flex items-center gap-1.5 hover:bg-line">
+                        <Play size={14} strokeWidth={1.75} /> {rec.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </Card>
           )
         })}
       </div>
-      <p className="text-ink-muted text-[13px] mt-3">The admin finishes a season and starts the next one from Admin, then Seasons. A finished season stays here for good and counts toward All-time and the Hall of fame.</p>
+      {open && <Recap rec={open.rec} seasonName={open.seasonName} onClose={() => setOpen(null)} />}
+      <p className="text-ink-muted text-[13px] mt-3">The admin finishes a season and starts the next one from Admin, then Seasons. Once a season is finished, tap a player under Season recap to play their story. A finished season stays here for good and counts toward All-time and the Hall of fame.</p>
     </>
   )
 }

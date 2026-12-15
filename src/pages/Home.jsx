@@ -15,11 +15,25 @@ export default function Home() {
   const next = data.matches.filter((m) => m.slot === nextSlot)
   const lastFullSlot = Math.max(0, ...data.matches.filter((m) => finals.some((f) => f.slot === m.slot)).map((m) => m.slot))
   const pending = data.submissions
+  // Player of the Round shows once every match of a slot has been approved.
+  const doneSlots = [...new Set(data.matches.map((m) => m.slot))].filter((sl) => data.matches.filter((m) => m.slot === sl).every((m) => m.status === 'final'))
+  const doneSlot = Math.max(0, ...doneSlots)
+  const por = awards.playerOfRound.find((r) => r.slot === doneSlot)
   const picked = awardRows(awards).filter((r) => ['Golden Boot', 'Clean Sheet King', 'Giant Killer', 'Wooden Spoon'].includes(r.title))
 
   return (
     <>
       <PageTitle title={`${data.season.name} · Matchday`} sub={`After slot ${lastFullSlot} of ${data.slots.length} · ${finals.length} of ${data.matches.length} played`} />
+      {por && (
+        <div className="bg-lime text-bg rounded-[6px] p-4 sm:p-5 mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="label !text-bg">Player of the Round · Slot {por.slot}</p>
+            <p className="display text-[44px] leading-[44px] uppercase">{por.name}</p>
+            <p className="font-semibold">{por.value.toFixed(1)} rating in match {por.matchNo}</p>
+          </div>
+          <Link to={`/share?card=award&award=por-${por.slot}`} className="display bg-bg text-ink rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center">Share card</Link>
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2" pad={false}
           title={latest ? `Latest result · Match ${latest.no} · Slot ${latest.slot}` : 'Latest result'} right="Full time">

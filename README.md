@@ -65,3 +65,10 @@ All three phases are built. Not built: the prize pool (deliberately kept off the
 ## Share cards
 
 `/share` makes branded PNGs for WhatsApp/Instagram: Match result, League table, Matchday preview and Award / Player of the Round, in Square (1080×1080) or Story (1080×1920). They are drawn in the browser on a canvas (`src/lib/cards.js`) from the live data. On phones the Share button opens the share sheet; on desktop it downloads the PNG.
+
+## Fun extras (no new pages)
+
+- **Rivalry**: pick two players on Head-to-head for their record, goals, last meeting and a share card.
+- **Player of the Round**: a lime banner on Home once every match of a slot is approved, with a share card.
+- **Badges and a one-line quip** on each player profile (`src/lib/fun.js`).
+- **Season recap**: on Seasons, once the admin finishes a season, tap a player to play their tap-through story (record, goals, best and worst night, rivals, awards, predictions, persona). Each slide can be shared or saved as a Story PNG.

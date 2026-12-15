@@ -66,10 +66,11 @@ function makeSupabaseStore() {
     },
     // Every season's finished matches, for Seasons / All-time / Hall of fame. Player ids are global.
     async loadHistory() {
-      const [seasons, entries, matches] = await Promise.all([
+      const [seasons, entries, matches, preds] = await Promise.all([
         sb.from('seasons').select('id,name,status,created_at').order('created_at').then(must),
         sb.from('entries').select('id,season_id,player:players(id,name)').then(must),
         sb.from('matches').select('id,season_id,match_no,slot,cycle,home_entry_id,away_entry_id,home_goals,away_goals').eq('status', 'final').then(must),
+        sb.from('predictions').select('player_id,match_id,home_goals,away_goals,points,match:matches!inner(season_id)').then(must),
       ])
       const entry = new Map(entries.map((e) => [e.id, e]))
       return seasons.map((season) => ({
@@ -80,6 +81,7 @@ function makeSupabaseStore() {
           id: m.id, no: m.match_no, slot: m.slot, cycle: m.cycle,
           home: entry.get(m.home_entry_id).player.id, away: entry.get(m.away_entry_id).player.id, hg: m.home_goals, ag: m.away_goals,
         })),
+        predictions: preds.filter((x) => x.match.season_id === season.id).map((x) => ({ playerId: x.player_id, matchId: x.match_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
       }))
     },
     // Live updates: any change to results, submissions or slots triggers a reload.
@@ -144,7 +146,7 @@ function makeDemoStore() {
       }
     })
     return {
-      season: { id: 'demo', name: 'Season 2' }, players, matches,
+      season: { id: 'demo', name: 'Season 2', status: 'live' }, players, matches,
       submissions: [{ id: 's1', matchId: 'm25', hg: 2, ag: 1, homeClub: 'Club 1A', awayClub: 'Club 5B', by: 'p1', createdAt: new Date().toISOString() }],
       slots: Array.from({ length: 14 }, (_, i) => ({ slot: i + 1, startedAt: i < 6 ? new Date(2026, 11, i + 1).toISOString() : null })),
       predictions: [], myPicks: [], archive: [], extras: [], config: { predictOwnMatch: true },
@@ -179,7 +181,7 @@ function makeDemoStore() {
     async loadHistory() {
       const done = (ps, ms) => ms.filter((m) => m.status === 'final').map((m) => ({ id: m.id, no: m.no, slot: m.slot, cycle: m.cycle, home: m.home, away: m.away, hg: m.hg, ag: m.ag }))
       return [...state.archive, { season: state.season, players: state.players, matches: state.matches }]
-        .map((x) => ({ season: x.season, players: x.players.map((p) => ({ id: p.id, name: p.name })), matches: done(x.players, x.matches) }))
+        .map((x) => ({ season: x.season, players: x.players.map((p) => ({ id: p.id, name: p.name })), matches: done(x.players, x.matches), predictions: (x.predictions || state.predictions || []).filter((q) => x.matches.some((m) => m.id === q.matchId)) }))
     },
     async submitPrediction(a) {
       if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
@@ -240,7 +242,7 @@ function makeDemoStore() {
     async createSeason(name, playerIds, pin) {
       adminOk(pin)
       if (playerIds.length < 2 || playerIds.length % 2) throw new Error('A season needs an even number of players.')
-      state.archive.push({ season: { ...state.season, status: 'finished' }, players: state.players, matches: state.matches })
+      state.archive.push({ season: { ...state.season, status: 'finished' }, players: state.players, matches: state.matches, predictions: structuredClone(state.predictions) })
       const pool = [...state.players, ...state.archive.flatMap((a) => a.players), ...(state.extras || [])]
       const chosen = playerIds.map((id) => pool.find((p) => p.id === id))
       const id = `demo${state.archive.length + 1}`

@@ -164,9 +164,26 @@ function drawAward(ctx, W, H, d) {
   text(ctx, d.what, cx, cy + (tall ? 260 : 215), { font: body(500)(ws), color: C.muted, align: 'center', baseline: 'middle' })
 }
 
-const DRAWERS = { result: drawResult, table: drawTable, preview: drawPreview, award: drawAward }
+// ---------------------------------------------------------------- recap slide
+// d: { season, tone: blue|lime|dark|red, kicker, big, sub }
+// Spotify-style: one flat colour, one huge word. Lime and red are the loud ones, so text flips to dark on lime.
+const TONES = { blue: [C.brand, C.ink, '#C9D8FF'], lime: [C.lime, C.bg, '#2B3A08'], dark: [C.raised, C.ink, C.muted], red: [C.live, C.ink, '#FFD0D5'] }
+function drawSlide(ctx, W, H, d) {
+  const tall = H > W
+  const [bg, fg, soft] = TONES[d.tone] || TONES.blue
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H)
+  text(ctx, 'OVERNIGHT LEAGUE', 60, tall ? 110 : 80, { font: disp(800)(tall ? 64 : 50), color: fg, baseline: 'middle', spacing: 3 })
+  text(ctx, d.kicker.toUpperCase(), W / 2, H / 2 - (tall ? 250 : 190), { font: disp(700)(tall ? 52 : 44), color: soft, align: 'center', baseline: 'middle', spacing: 6 })
+  const bs = fit(ctx, d.big.toUpperCase(), disp(800), tall ? 300 : 240, W - 120, 60)
+  text(ctx, d.big.toUpperCase(), W / 2, H / 2, { font: disp(800)(bs), color: fg, align: 'center', baseline: 'middle', spacing: 2 })
+  const ss = fit(ctx, d.sub, body(600), tall ? 50 : 42, W - 140)
+  text(ctx, d.sub, W / 2, H / 2 + (tall ? 230 : 180), { font: body(600)(ss), color: soft, align: 'center', baseline: 'middle' })
+  text(ctx, SITE, W / 2, H - (tall ? 90 : 60), { font: body(600)(30), color: soft, align: 'center', baseline: 'middle' })
+}
 
-/** Draw a card onto `canvas`. kind: result | table | preview | award. */
+const DRAWERS = { result: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide }
+
+/** Draw a card onto `canvas`. kind: result | table | preview | award | slide. */
 export function renderCard(canvas, kind, data, format = 'square') {
   const { w, h } = FORMATS[format]
   canvas.width = w; canvas.height = h

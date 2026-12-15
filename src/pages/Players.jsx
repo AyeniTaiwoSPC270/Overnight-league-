@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, FormPills, Loading, PageTitle, Streak } from '../components/ui.jsx'
 import { awardRows, f2 } from '../lib/awardList.js'
+import { computeBadges, trashTalk } from '../lib/fun.js'
 
 function Stat({ label, value }) {
   return <div className="bg-raised border border-line rounded-[6px] p-3"><p className="label">{label}</p><p className="display text-[28px] leading-8">{value}</p></div>
@@ -15,9 +16,12 @@ function Profile({ id }) {
   const log = ratings.get(id)
   const won = awardRows(awards).filter((a) => a.name === p.name)
   const h = row.halves
+  const badges = computeBadges(row, log)
   return (
     <>
       <PageTitle title={p.name} sub={p.clubs.length ? p.clubs.join(' · ') : 'Clubs not set'} />
+      <p className="text-ink-muted italic mb-3">“{trashTalk(row, table.length)}”</p>
+      {badges.length > 0 && <div className="flex flex-wrap gap-2 mb-4">{badges.map((b) => <span key={b.key} title={b.detail} className="label !text-ink bg-raised border border-line rounded-[6px] px-2.5 py-1">{b.label}<span className="text-lime ml-1.5 normal-case tracking-normal font-sans text-[12px]">{b.detail}</span></span>)}</div>}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
         <Stat label="Position" value={row.mp ? row.pos : '-'} /><Stat label="Points" value={row.pts} />
         <Stat label="PPG" value={row.ppg.toFixed(2)} /><Stat label="Win %" value={`${Math.round(row.winPct * 100)}%`} />
