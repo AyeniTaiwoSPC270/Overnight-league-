@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
@@ -175,6 +176,7 @@ function TitlePick() {
         </form>
       ) : <p className="text-ink-muted">The season is finished, so picks are closed.</p>}
       {msg && <p className={`mt-3 ${msg.ok ? 'text-lime' : 'text-live'}`}>{msg.text}</p>}
+      {picks.length > 0 && <p className="mt-3"><Link to="/share?card=titlepick" className="text-brand-bright">Make a share card</Link></p>}
     </Card>
   )
 }

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { Card, Loading, PageTitle } from '../components/ui.jsx'
 
@@ -10,6 +11,7 @@ export default function TitleRace() {
   return (
     <>
       <PageTitle title="Title race" sub={`${left} matches left · ${alive} of ${titleRace.length} can still win`} />
+      <p className="mb-3"><Link to="/share?card=titlerace" className="text-brand-bright">Make a share card</Link></p>
       <Card title="Who can still win" pad={false}>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px]">

@@ -20,7 +20,8 @@ function Profile({ id }) {
   return (
     <>
       <PageTitle title={p.name} sub={p.clubs.length ? p.clubs.join(' · ') : 'Clubs not set'} />
-      <p className="text-ink-muted italic mb-3">“{trashTalk(row, table.length)}”</p>
+      <p className="text-ink-muted italic mb-1">“{trashTalk(row, table.length)}”</p>
+      <p className="mb-3"><Link to={`/share?card=profile&player=${p.id}`} className="text-brand-bright">Make a share card</Link></p>
       {badges.length > 0 && <div className="flex flex-wrap gap-2 mb-4">{badges.map((b) => <span key={b.key} title={b.detail} className="label !text-ink bg-raised border border-line rounded-[6px] px-2.5 py-1">{b.label}<span className="text-lime ml-1.5 normal-case tracking-normal font-sans text-[12px]">{b.detail}</span></span>)}</div>}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
         <Stat label="Position" value={row.mp ? row.pos : '-'} /><Stat label="Points" value={row.pts} />

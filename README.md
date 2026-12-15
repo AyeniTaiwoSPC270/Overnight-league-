@@ -64,7 +64,7 @@ All three phases are built. Not built: the prize pool (deliberately kept off the
 
 ## Share cards
 
-`/share` makes branded PNGs for WhatsApp/Instagram: Match result, League table, Matchday preview and Award / Player of the Round, in Square (1080×1080) or Story (1080×1920). They are drawn in the browser on a canvas (`src/lib/cards.js`) from the live data. On phones the Share button opens the share sheet; on desktop it downloads the PNG.
+`/share` makes branded PNGs for WhatsApp/Instagram: Match result, League table, Matchday preview, Award / Player of the Round, Slot results, Player profile, Title race, Title pick and Champion (after the season is finished), in Square (1080×1080) or Story (1080×1920). They are drawn in the browser on a canvas (`src/lib/cards.js`) from the live data. On phones the Share button opens the share sheet; on desktop it downloads the PNG. The matching pages (profile, Title race, Predictions, Seasons) carry a "Make a share card" link.
 
 ## Fun extras (no new pages)
 

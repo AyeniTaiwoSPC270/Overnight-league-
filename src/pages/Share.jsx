@@ -3,19 +3,21 @@ import { useSearchParams } from 'react-router-dom'
 import { Download, Share2 } from 'lucide-react'
 import { useLeague } from '../lib/League.jsx'
 import { awardChoices } from '../lib/awardList.js'
+import { computeBadges, trashTalk } from '../lib/fun.js'
 import { FORMATS, loadFonts, renderCard } from '../lib/cards.js'
 import { Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award']]
+const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion']]
 
 export default function Share() {
-  const { data, table, finals, awards, nameOf, error } = useLeague()
+  const { data, table, finals, awards, ratings, titleRace, nameOf, error } = useLeague()
   const [params, setParams] = useSearchParams()
   const [kind, setKind] = useState(params.get('card') || 'result')
   const [format, setFormat] = useState('square')
   const [matchId, setMatchId] = useState(params.get('match') || '')
   const [slot, setSlot] = useState(params.get('slot') || '')
   const [awardId, setAwardId] = useState(params.get('award') || '')
+  const [playerId, setPlayerId] = useState(params.get('player') || '')
   const [blob, setBlob] = useState(null)
   const [msg, setMsg] = useState('')
   const canvasRef = useRef(null)
@@ -43,9 +45,42 @@ export default function Share() {
       const ms = data.matches.filter((m) => m.slot === s)
       return { season, title: 'Next up', sub: `Slot ${s} · ${ms.length} matches`, matches: ms.map((m) => ({ no: m.no, home: nameOf(m.home), away: nameOf(m.away) })) }
     }
+    if (kind === 'slotresults') {
+      const done = [...new Set(finals.map((m) => m.slot))]
+      const s = Number(slot) || Math.max(0, ...done)
+      const ms = data.matches.filter((m) => m.slot === s)
+      if (!s || !ms.length) return null
+      return { season, title: `Slot ${s} results`, sub: `${ms.filter((m) => m.status === 'final').length} of ${ms.length} played`, matches: ms.map((m) => ({ no: m.no, home: nameOf(m.home), away: nameOf(m.away), hg: m.status === 'final' ? m.hg : null, ag: m.ag })) }
+    }
+    if (kind === 'profile') {
+      const row = table.find((r) => r.id === playerId) || table[0]
+      const p = data.players.find((x) => x.id === row.id)
+      const sign = (n) => (n > 0 ? `+${n}` : String(n))
+      return {
+        season, name: row.name, clubs: p.clubs.join(' · '), pos: row.pos, played: row.mp,
+        stats: [{ label: 'Points', value: String(row.pts) }, { label: 'Played', value: String(row.mp) }, { label: 'Goal difference', value: sign(row.gd) }, { label: 'Win rate', value: `${Math.round(row.winPct * 100)}%` }],
+        form: row.form, badges: computeBadges(row, ratings.get(row.id)).map((b) => `${b.label} · ${b.detail}`), quip: trashTalk(row, table.length),
+      }
+    }
+    if (kind === 'titlerace') {
+      if (!titleRace) return null
+      const left = data.matches.length - finals.length
+      return { season, title: 'Title race', sub: `${left} matches left · ${titleRace.filter((r) => r.canWin).length} can still win`, rows: titleRace.map((r) => ({ name: r.name, pts: r.pts, max: r.maxPts, status: r.status, alive: r.canWin })) }
+    }
+    if (kind === 'titlepick') {
+      const picks = data.titlePicks || []
+      if (!picks.length) return null
+      const rows = data.players.map((p) => ({ name: p.name, n: picks.filter((x) => x.pickId === p.id).length })).sort((a, b) => b.n - a.n)
+      return { season, title: 'Title pick', sub: `Who the league backs to win it · ${picks.length} of ${data.players.length} picked`, rows }
+    }
+    if (kind === 'champion') {
+      const c = table[0]
+      if (data.season.status !== 'finished' || !c?.mp) return null
+      return { season, name: c.name, line: `${c.pts} POINTS · GD ${c.gd > 0 ? '+' : ''}${c.gd}`, sub: `${c.w} wins, ${c.d} draws, ${c.l} defeats from ${c.mp} games` }
+    }
     const a = choices.find((c) => c.id === awardId) || choices[0]
     return a ? { season, kicker: a.kicker, title: a.title, name: a.name, detail: a.detail, what: a.what } : null
-  }, [data, table, finals, latest, kind, matchId, slot, nextSlot, awardId, choices, nameOf])
+  }, [data, table, finals, latest, kind, matchId, slot, nextSlot, awardId, playerId, choices, ratings, titleRace, nameOf])
 
   useEffect(() => {
     if (!card || !canvasRef.current) { setBlob(null); return }
@@ -78,7 +113,7 @@ export default function Share() {
   }
   const pick = (k) => { setKind(k); setParams({ card: k }) }
   const slots = [...new Set(data.matches.map((m) => m.slot))]
-  const emptyText = { result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.' }[kind]
+  const emptyText = { result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.', slotresults: 'No slot has been played yet.', profile: '', titlerace: '', titlepick: 'Nobody has made a title pick yet.', champion: 'The Champion card is available once the admin finishes the season.' }[kind]
 
   return (
     <>
@@ -98,9 +133,16 @@ export default function Share() {
                 </select>
               </Field>
             )}
-            {kind === 'preview' && (
+            {kind === 'profile' && (
+              <Field label="Player">
+                <select className={inputCls} value={playerId || table[0]?.id || ''} onChange={(e) => setPlayerId(e.target.value)}>
+                  {data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </Field>
+            )}
+            {(kind === 'preview' || kind === 'slotresults') && (
               <Field label="Slot">
-                <select className={inputCls} value={slot || nextSlot || ''} onChange={(e) => setSlot(e.target.value)}>
+                <select className={inputCls} value={slot || (kind === 'slotresults' ? Math.max(0, ...finals.map((m) => m.slot)) : nextSlot) || ''} onChange={(e) => setSlot(e.target.value)}>
                   {slots.map((s) => <option key={s} value={s}>Slot {s}</option>)}
                 </select>
               </Field>

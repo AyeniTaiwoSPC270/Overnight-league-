@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Play } from 'lucide-react'
 import { useLeague, useHistory } from '../lib/League.jsx'
 import { computeTable } from '../lib/stats.js'
@@ -35,7 +36,7 @@ export default function Seasons() {
               )}
               {recaps && (
                 <div className="p-4 border-t border-line">
-                  <p className="label mb-2">Season recap</p>
+                  <p className="label mb-2">Season recap{season.id === data.season.id && <> · <Link to="/share?card=champion" className="text-brand-bright normal-case tracking-normal font-sans">Champion card</Link></>}</p>
                   <div className="flex flex-wrap gap-2">
                     {recaps.map((rec) => (
                       <button key={rec.id} onClick={() => setOpen({ rec, seasonName: season.name })} className="display bg-raised border border-line rounded-[6px] h-10 px-3 tracking-[0.06em] inline-flex items-center gap-1.5 hover:bg-line">
