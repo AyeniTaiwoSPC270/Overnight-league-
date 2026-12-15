@@ -110,7 +110,7 @@ grant select on seasons, entries, matches, slots, submissions, predictions, app_
 grant select (id, name, is_admin) on players to anon, authenticated;
 
 -- ---------- internal helpers (not callable from the browser) ----------
-create or replace function _fail(msg text) returns jsonb language sql immutable as
+create or replace function _fail(msg text) returns jsonb language sql immutable set search_path = '' as
 $$ select jsonb_build_object('ok', false, 'error', msg) $$;
 
 -- Returns NULL when the PIN is right, otherwise an error message.
