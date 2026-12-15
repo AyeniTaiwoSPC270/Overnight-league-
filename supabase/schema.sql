@@ -24,8 +24,7 @@ create table entries (                 -- a player's place in a season
   id uuid primary key default gen_random_uuid(),
   season_id uuid not null references seasons on delete cascade,
   player_id uuid not null references players on delete cascade,
-  club_1 text,
-  club_2 text,
+  clubs text[] not null default '{}',   -- the admin decides how many clubs each player has
   unique (season_id, player_id)
 );
 
@@ -180,10 +179,8 @@ begin
   select * into ae from entries where id = m.away_entry_id;
   if p_player not in (he.player_id, ae.player_id) then return _fail('You can only submit a score for a match you play in.'); end if;
   if p_hg is null or p_ag is null or p_hg < 0 or p_ag < 0 or p_hg > 30 or p_ag > 30 then return _fail('Enter a score between 0 and 30.'); end if;
-  if p_home_club is not null and (he.club_1 is not null or he.club_2 is not null)
-     and p_home_club not in (coalesce(he.club_1, ''), coalesce(he.club_2, '')) then return _fail('Home club is not one of that player''s clubs.'); end if;
-  if p_away_club is not null and (ae.club_1 is not null or ae.club_2 is not null)
-     and p_away_club not in (coalesce(ae.club_1, ''), coalesce(ae.club_2, '')) then return _fail('Away club is not one of that player''s clubs.'); end if;
+  if p_home_club is not null and cardinality(he.clubs) > 0 and not (p_home_club = any(he.clubs)) then return _fail('Home club is not one of that player''s clubs.'); end if;
+  if p_away_club is not null and cardinality(ae.clubs) > 0 and not (p_away_club = any(ae.clubs)) then return _fail('Away club is not one of that player''s clubs.'); end if;
 
   delete from submissions where match_id = p_match and status = 'pending';   -- the new one replaces the old
   insert into submissions (match_id, home_goals, away_goals, home_club, away_club, submitted_by)
@@ -310,13 +307,16 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
-create or replace function set_clubs(p_entry uuid, p_club_1 text, p_club_2 text, p_admin_pin text) returns jsonb
+create or replace function set_clubs(p_entry uuid, p_clubs text[], p_admin_pin text) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
-declare err text;
+declare err text; cleaned text[];
 begin
   err := _check_admin(p_admin_pin);
   if err is not null then return _fail(err); end if;
-  update entries set club_1 = nullif(trim(p_club_1), ''), club_2 = nullif(trim(p_club_2), '') where id = p_entry;
+  select coalesce(array_agg(distinct c), '{}') into cleaned
+    from (select trim(x) as c from unnest(coalesce(p_clubs, '{}')) x) t where c <> '';
+  if cardinality(cleaned) > 10 then return _fail('At most 10 clubs per player.'); end if;
+  update entries set clubs = cleaned where id = p_entry;
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -334,7 +334,7 @@ end $$;
 
 -- Functions the browser may call (the helpers above stay private).
 grant execute on function submit_score, submit_prediction, verify_admin, approve_submission, edit_and_approve,
-  reject_submission, admin_set_result, clear_result, reset_pin, rename_player, set_clubs, set_slot_started
+  reject_submission, admin_set_result, clear_result, reset_pin, rename_player, set_clubs(uuid, text[], text), set_slot_started
   to anon, authenticated;
 
 -- Live updates for the big screen.

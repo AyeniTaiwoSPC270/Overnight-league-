@@ -20,7 +20,7 @@ With no Supabase keys the site runs on fake data stored in your browser. Admin P
    update players set pin_hash = extensions.crypt('YOUR_PIN', extensions.gen_salt('bf')) where is_admin;
    ```
 4. Copy `.env.example` to `.env.local` and fill in the project URL and anon key (Project settings, API). Run `npm run dev`.
-5. Open **Admin**, unlock with your PIN, then on **Players**: rename each player, set their 2 clubs, and set their PIN. Tell each player their PIN privately. Forgot a PIN? Set a new one there; there is no self-service reset.
+5. Open **Admin**, unlock with your PIN, then on **Players**: rename each player, set their clubs (any number), and set their PIN. Tell each player their PIN privately. Forgot a PIN? Set a new one there; there is no self-service reset.
 
 ## Deploy (Vercel)
 

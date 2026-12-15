@@ -86,8 +86,7 @@ function PlayerRow({ p }) {
   const { adminPin, actions } = useLeague()
   const { err, busy, run } = useRun()
   const [name, setName] = useState(p.name)
-  const [c1, setC1] = useState(p.clubs[0] ?? '')
-  const [c2, setC2] = useState(p.clubs[1] ?? '')
+  const [clubs, setClubs] = useState(p.clubs)
   const [pin, setPin] = useState('')
   const [done, setDone] = useState('')
   const ok = (t, fn) => run(async () => { await fn(); setDone(t); setTimeout(() => setDone(''), 2500) })
@@ -96,8 +95,21 @@ function PlayerRow({ p }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Name"><div className="flex gap-2"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /><button className={btnSecondary} disabled={busy || name === p.name} onClick={() => ok('Renamed', () => actions.renamePlayer(p.id, name, adminPin))}>Save</button></div></Field>
         <Field label="New PIN (4 to 6 digits)"><div className="flex gap-2"><input className={inputCls} inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} /><button className={btnSecondary} disabled={busy || pin.length < 4} onClick={() => ok('PIN set', async () => { await actions.resetPin(p.id, pin, adminPin); setPin('') })}>Set</button></div></Field>
-        <Field label="Club 1"><input className={inputCls} value={c1} onChange={(e) => setC1(e.target.value)} /></Field>
-        <Field label="Club 2"><div className="flex gap-2"><input className={inputCls} value={c2} onChange={(e) => setC2(e.target.value)} /><button className={btnSecondary} disabled={busy} onClick={() => ok('Clubs saved', () => actions.setClubs(p.entryId, c1, c2, adminPin))}>Save</button></div></Field>
+        <div className="sm:col-span-2">
+          <span className="label block mb-1">Clubs ({clubs.length}). You decide how many each player gets.</span>
+          <div className="space-y-2">
+            {clubs.map((c, i) => (
+              <div key={i} className="flex gap-2">
+                <input className={inputCls} value={c} aria-label={`Club ${i + 1}`} onChange={(e) => setClubs(clubs.map((x, j) => (j === i ? e.target.value : x)))} />
+                <button className={btnSecondary} aria-label={`Remove club ${i + 1}`} onClick={() => setClubs(clubs.filter((_, j) => j !== i))}>Remove</button>
+              </div>
+            ))}
+          </div>
+          <div className="flex gap-2 mt-2">
+            <button className={btnSecondary} onClick={() => setClubs([...clubs, ''])}>Add club</button>
+            <button className={btnPrimary} disabled={busy} onClick={() => ok('Clubs saved', () => actions.setClubs(p.entryId, clubs, adminPin))}>Save clubs</button>
+          </div>
+        </div>
       </div>
       <div className="mt-2"><Err err={err} /></div>
     </Card>

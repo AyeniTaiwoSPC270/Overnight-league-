@@ -3,7 +3,7 @@
 //   - demoStore:     fake data in the browser so the site runs before Supabase is set up
 //
 // Snapshot shape used by every page:
-//   { season: {id,name}, players: [{id,name,entryId,clubs:[c1,c2]}],
+//   { season: {id,name}, players: [{id,name,entryId,clubs:[...]}],
 //     matches: [{id,no,slot,round,cycle,home,away,homeEntry,awayEntry,hg,ag,homeClub,awayClub,status,approvedAt}],
 //     submissions: [{id,matchId,hg,ag,homeClub,awayClub,by,createdAt}]   (pending only)
 //     slots: [{slot,startedAt}] }
@@ -34,7 +34,7 @@ function makeSupabaseStore() {
       const [season] = must(await sb.from('seasons').select('id,name').eq('status', 'live').order('created_at', { ascending: false }).limit(1))
       if (!season) throw new Error('No live season found. Did you run seed.sql?')
       const [entries, matches, subs, slots] = await Promise.all([
-        sb.from('entries').select('id,club_1,club_2,player:players(id,name)').eq('season_id', season.id).then(must),
+        sb.from('entries').select('id,clubs,player:players(id,name)').eq('season_id', season.id).then(must),
         sb.from('matches').select('*').eq('season_id', season.id).order('match_no').then(must),
         sb.from('submissions').select('*, match:matches!inner(season_id)').eq('match.season_id', season.id).eq('status', 'pending').then(must),
         sb.from('slots').select('slot_no,started_at').eq('season_id', season.id).order('slot_no').then(must),
@@ -42,7 +42,7 @@ function makeSupabaseStore() {
       const byEntry = new Map(entries.map((e) => [e.id, e.player.id]))
       return {
         season,
-        players: entries.map((e) => ({ id: e.player.id, name: e.player.name, entryId: e.id, clubs: [e.club_1, e.club_2].filter(Boolean) }))
+        players: entries.map((e) => ({ id: e.player.id, name: e.player.name, entryId: e.id, clubs: e.clubs ?? [] }))
           .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
         matches: matches.map((m) => ({
           id: m.id, no: m.match_no, slot: m.slot, round: m.round, cycle: m.cycle,
@@ -71,7 +71,7 @@ function makeSupabaseStore() {
     clearResult: (matchId, pin) => rpc('clear_result', { p_match: matchId, p_admin_pin: pin }),
     resetPin: (playerId, newPin, pin) => rpc('reset_pin', { p_player: playerId, p_new_pin: newPin, p_admin_pin: pin }),
     renamePlayer: (playerId, name, pin) => rpc('rename_player', { p_player: playerId, p_name: name, p_admin_pin: pin }),
-    setClubs: (entryId, c1, c2, pin) => rpc('set_clubs', { p_entry: entryId, p_club_1: c1, p_club_2: c2, p_admin_pin: pin }),
+    setClubs: (entryId, clubs, pin) => rpc('set_clubs', { p_entry: entryId, p_clubs: clubs, p_admin_pin: pin }),
     setSlotStarted: (seasonId, slot, started, pin) => rpc('set_slot_started', { p_season: seasonId, p_slot: slot, p_started: started, p_admin_pin: pin }),
   }
 }
@@ -137,7 +137,7 @@ function makeDemoStore() {
     async clearResult(matchId, pin) { adminOk(pin); Object.assign(match(matchId), { hg: null, ag: null, homeClub: null, awayClub: null, status: 'scheduled', approvedAt: null }); save(); return { ok: true } },
     async resetPin(_p, newPin, pin) { adminOk(pin); if (!/^\d{4,6}$/.test(newPin)) throw new Error('A PIN is 4 to 6 digits.'); return { ok: true } },
     async renamePlayer(id, name, pin) { adminOk(pin); if (!name.trim()) throw new Error('Name must be 1 to 30 characters.'); state.players.find((p) => p.id === id).name = name.trim(); save(); return { ok: true } },
-    async setClubs(entryId, c1, c2, pin) { adminOk(pin); state.players.find((p) => p.entryId === entryId).clubs = [c1, c2].map((c) => c?.trim()).filter(Boolean); save(); return { ok: true } },
+    async setClubs(entryId, clubs, pin) { adminOk(pin); state.players.find((p) => p.entryId === entryId).clubs = [...new Set(clubs.map((c) => c.trim()).filter(Boolean))]; save(); return { ok: true } },
     async setSlotStarted(_s, slot, started, pin) { adminOk(pin); state.slots.find((s) => s.slot === slot).startedAt = started ? new Date().toISOString() : null; save(); return { ok: true } },
   }
 }
