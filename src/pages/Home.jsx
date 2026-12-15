@@ -19,7 +19,7 @@ export default function Home() {
 
   return (
     <>
-      <PageTitle title={`${data.season.name} · Matchday`} sub={`After slot ${lastFullSlot} of 14 · ${finals.length} of ${data.matches.length} played`} />
+      <PageTitle title={`${data.season.name} · Matchday`} sub={`After slot ${lastFullSlot} of ${data.slots.length} · ${finals.length} of ${data.matches.length} played`} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2" pad={false}
           title={latest ? `Latest result · Match ${latest.no} · Slot ${latest.slot}` : 'Latest result'} right="Full time">

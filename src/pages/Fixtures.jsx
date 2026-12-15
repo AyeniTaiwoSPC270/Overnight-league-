@@ -23,7 +23,7 @@ export default function Fixtures() {
   const slots = [...new Set(data.matches.map((m) => m.slot))]
   return (
     <>
-      <PageTitle title="Fixtures & results" sub="56 matches · 14 slots" />
+      <PageTitle title="Fixtures & results" sub={`${data.matches.length} matches · ${slots.length} slots`} />
       <div className="grid gap-4 md:grid-cols-2">
         {slots.map((slot) => {
           const ms = data.matches.filter((m) => m.slot === slot)

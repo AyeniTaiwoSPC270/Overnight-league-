@@ -434,3 +434,74 @@ grant execute on function my_predictions(uuid, text), add_player(text, text), fi
   create_season(text, uuid[], jsonb, text) to anon, authenticated;
 
 alter publication supabase_realtime add table predictions;
+
+-- ---------- Extend a season: more slots and matches ----------
+-- Add one custom slot. p_matches = [{"home": <player id>, "away": <player id>}, ...] (1 to 10 matches).
+-- Each player may appear once per slot (one console, one match at a time).
+create or replace function add_slot(p_season uuid, p_matches jsonb, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; cnt int; bad int; new_slot int; next_no int; cyc int; rnd int;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if not exists (select 1 from seasons where id = p_season) then return _fail('Season not found'); end if;
+  if p_matches is null or jsonb_typeof(p_matches) <> 'array' then return _fail('Add 1 to 10 matches.'); end if;
+  cnt := jsonb_array_length(p_matches);
+  if cnt < 1 or cnt > 10 then return _fail('Add 1 to 10 matches.'); end if;
+  select count(*) into bad from jsonb_array_elements(p_matches) e
+   where (e->>'home') is null or (e->>'away') is null or (e->>'home') = (e->>'away')
+      or not exists (select 1 from entries where season_id = p_season and player_id = (e->>'home')::uuid)
+      or not exists (select 1 from entries where season_id = p_season and player_id = (e->>'away')::uuid);
+  if bad > 0 then return _fail('Pick two different players from this season for every match.'); end if;
+  if (select count(distinct x) from jsonb_array_elements(p_matches) e, lateral (values (e->>'home'), (e->>'away')) v(x)) <> cnt * 2 then
+    return _fail('A player can only play once per slot.');
+  end if;
+  select coalesce(max(slot), 0) + 1, coalesce(max(match_no), 0) + 1, coalesce(max(cycle), 1), coalesce(max(round), 0) + 1
+    into new_slot, next_no, cyc, rnd from matches where season_id = p_season;
+  insert into slots (season_id, slot_no) values (p_season, new_slot);
+  insert into matches (season_id, match_no, slot, round, cycle, home_entry_id, away_entry_id)
+  select p_season, next_no + t.ord - 1, new_slot, rnd, cyc, he.id, ae.id
+  from jsonb_array_elements(p_matches) with ordinality as t(e, ord)
+  join entries he on he.season_id = p_season and he.player_id = (t.e->>'home')::uuid
+  join entries ae on ae.season_id = p_season and ae.player_id = (t.e->>'away')::uuid;
+  return jsonb_build_object('ok', true, 'slot', new_slot);
+end $$;
+
+-- Add another full cycle: a copy of cycle 1 with the new cycle number. Odd cycles keep cycle 1's home/away, even cycles swap it.
+create or replace function add_cycle(p_season uuid, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; base_slots int; max_slot int; max_no int; new_cycle int;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if not exists (select 1 from seasons where id = p_season) then return _fail('Season not found'); end if;
+  select count(distinct slot) into base_slots from matches where season_id = p_season and cycle = 1;
+  if base_slots = 0 then return _fail('There is no first cycle to copy.'); end if;
+  select max(cycle) + 1, max(slot), max(match_no) into new_cycle, max_slot, max_no from matches where season_id = p_season;
+  insert into slots (season_id, slot_no) select p_season, max_slot + g from generate_series(1, base_slots) g;
+  insert into matches (season_id, match_no, slot, round, cycle, home_entry_id, away_entry_id)
+  select p_season, max_no + row_number() over (order by match_no), max_slot + dense_rank() over (order by slot), round, new_cycle,
+         case when new_cycle % 2 = 1 then home_entry_id else away_entry_id end,
+         case when new_cycle % 2 = 1 then away_entry_id else home_entry_id end
+  from matches where season_id = p_season and cycle = 1;
+  return jsonb_build_object('ok', true, 'cycle', new_cycle);
+end $$;
+
+-- Undo: remove the LAST slot, only if nothing in it has been played.
+create or replace function remove_slot(p_season uuid, p_slot int, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if p_slot <> (select max(slot_no) from slots where season_id = p_season) then return _fail('Only the last slot can be removed.'); end if;
+  if (select count(*) from slots where season_id = p_season) <= 1 then return _fail('A season needs at least one slot.'); end if;
+  if exists (select 1 from matches where season_id = p_season and slot = p_slot and status = 'final') then
+    return _fail('That slot has played matches. Undo those results first.');
+  end if;
+  delete from matches where season_id = p_season and slot = p_slot;   -- pending submissions and predictions go with it
+  delete from slots where season_id = p_season and slot_no = p_slot;
+  return jsonb_build_object('ok', true);
+end $$;
+
+grant execute on function add_slot(uuid, jsonb, text), add_cycle(uuid, text), remove_slot(uuid, int, text) to anon, authenticated;

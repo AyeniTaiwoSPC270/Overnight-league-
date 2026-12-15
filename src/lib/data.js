@@ -106,6 +106,10 @@ function makeSupabaseStore() {
     addPlayer: (name, pin) => rpc('add_player', { p_name: name, p_admin_pin: pin }),
     finishSeason: (seasonId, pin) => rpc('finish_season', { p_season: seasonId, p_admin_pin: pin }),
     // playerIds order = player numbers 1..n in the fixtures.
+    // pairs = [{ home: playerId, away: playerId }]; all in one new slot at the end of the season.
+    addSlot: (seasonId, pairs, pin) => rpc('add_slot', { p_season: seasonId, p_matches: pairs, p_admin_pin: pin }),
+    addCycle: (seasonId, pin) => rpc('add_cycle', { p_season: seasonId, p_admin_pin: pin }),
+    removeSlot: (seasonId, slot, pin) => rpc('remove_slot', { p_season: seasonId, p_slot: slot, p_admin_pin: pin }),
     createSeason: (name, playerIds, pin) => rpc('create_season', {
       p_name: name, p_player_ids: playerIds, p_admin_pin: pin,
       p_fixtures: generateFixtures(playerIds.length).map((f) => ({ match_no: f.matchNo, slot: f.slot, round: f.round, cycle: f.cycle, home: f.home, away: f.away })),
@@ -191,6 +195,45 @@ function makeDemoStore() {
       return state.predictions.filter((x) => x.playerId === playerId).map((x) => ({ matchId: x.matchId, hg: x.hg, ag: x.ag }))
     },
     async addPlayer(name, pin) { adminOk(pin); if (!name.trim()) throw new Error('Name must be 1 to 30 characters.'); const id = `p${Date.now()}`; state.extras = [...(state.extras || []), { id, name: name.trim(), entryId: `e${id}`, clubs: [] }]; save(); return { ok: true, id } },
+    async addSlot(_seasonId, pairs, pin) {
+      adminOk(pin)
+      const ids = pairs.flatMap((p) => [p.home, p.away])
+      if (!pairs.length || pairs.length > 10) throw new Error('Add 1 to 10 matches.')
+      if (pairs.some((p) => !p.home || !p.away || p.home === p.away)) throw new Error('Pick two different players from this season for every match.')
+      if (new Set(ids).size !== ids.length) throw new Error('A player can only play once per slot.')
+      const slot = Math.max(...state.matches.map((m) => m.slot)) + 1
+      let no = Math.max(...state.matches.map((m) => m.no))
+      const round = Math.max(...state.matches.map((m) => m.round)) + 1, cycle = Math.max(...state.matches.map((m) => m.cycle))
+      const ent = (id) => state.players.find((p) => p.id === id).entryId
+      state.slots.push({ slot, startedAt: null })
+      for (const p of pairs) state.matches.push({ id: `m${++no}`, no, slot, round, cycle, home: p.home, away: p.away, homeEntry: ent(p.home), awayEntry: ent(p.away), hg: null, ag: null, homeClub: null, awayClub: null, status: 'scheduled', approvedAt: null })
+      save(); return { ok: true, slot }
+    },
+    async addCycle(_seasonId, pin) {
+      adminOk(pin)
+      const base = state.matches.filter((m) => m.cycle === 1)
+      if (!base.length) throw new Error('There is no first cycle to copy.')
+      const cycle = Math.max(...state.matches.map((m) => m.cycle)) + 1, maxSlot = Math.max(...state.matches.map((m) => m.slot)), maxNo = Math.max(...state.matches.map((m) => m.no))
+      const slotsOf = [...new Set(base.map((m) => m.slot))].sort((a, b) => a - b)
+      slotsOf.forEach((_, i) => state.slots.push({ slot: maxSlot + i + 1, startedAt: null }))
+      base.slice().sort((a, b) => a.no - b.no).forEach((m, i) => {
+        const swap = cycle % 2 === 0
+        state.matches.push({ ...m, id: `m${maxNo + i + 1}`, no: maxNo + i + 1, slot: maxSlot + slotsOf.indexOf(m.slot) + 1, cycle,
+          home: swap ? m.away : m.home, away: swap ? m.home : m.away, homeEntry: swap ? m.awayEntry : m.homeEntry, awayEntry: swap ? m.homeEntry : m.awayEntry,
+          hg: null, ag: null, homeClub: null, awayClub: null, status: 'scheduled', approvedAt: null })
+      })
+      save(); return { ok: true, cycle }
+    },
+    async removeSlot(_seasonId, slot, pin) {
+      adminOk(pin)
+      if (slot !== Math.max(...state.slots.map((s) => s.slot))) throw new Error('Only the last slot can be removed.')
+      if (state.slots.length <= 1) throw new Error('A season needs at least one slot.')
+      if (state.matches.some((m) => m.slot === slot && m.status === 'final')) throw new Error('That slot has played matches. Undo those results first.')
+      const gone = new Set(state.matches.filter((m) => m.slot === slot).map((m) => m.id))
+      state.matches = state.matches.filter((m) => !gone.has(m.id)); state.slots = state.slots.filter((s) => s.slot !== slot)
+      state.submissions = state.submissions.filter((x) => !gone.has(x.matchId)); state.predictions = state.predictions.filter((x) => !gone.has(x.matchId))
+      save(); return { ok: true }
+    },
     async finishSeason(_id, pin) { adminOk(pin); state.season.status = 'finished'; save(); return { ok: true } },
     async createSeason(name, playerIds, pin) {
       adminOk(pin)

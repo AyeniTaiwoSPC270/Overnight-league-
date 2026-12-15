@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const TABS = ['Approvals', 'Results', 'Players', 'Slots', 'Seasons']
+const TABS = ['Approvals', 'Results', 'Players', 'Slots', 'Fixtures', 'Seasons']
 
 // Runs an admin action and shows its error (wrong PIN, lockout...) instead of failing silently.
 function useRun() {
@@ -135,6 +135,76 @@ function Slots() {
   )
 }
 
+// Grow the season: another full cycle, one custom slot, or undo the last (empty) slot.
+function FixturesAdmin() {
+  const { data, adminPin, actions, finals } = useLeague()
+  const { err, busy, run } = useRun()
+  const [pairs, setPairs] = useState([{ home: '', away: '' }])
+  const [ask, setAsk] = useState('')
+  const [done, setDone] = useState('')
+  const lastSlot = Math.max(...data.slots.map((s) => s.slot))
+  const lastPlayed = data.matches.some((m) => m.slot === lastSlot && m.status === 'final')
+  const cycle1 = data.matches.filter((m) => m.cycle === 1)
+  const cycleSlots = new Set(cycle1.map((m) => m.slot)).size
+  const nextCycle = Math.max(...data.matches.map((m) => m.cycle)) + 1
+  const used = pairs.flatMap((p) => [p.home, p.away]).filter(Boolean)
+  const dup = new Set(used).size !== used.length
+  const ready = pairs.length > 0 && pairs.every((p) => p.home && p.away && p.home !== p.away) && !dup
+  const setPair = (i, k, v) => setPairs(pairs.map((p, j) => (j === i ? { ...p, [k]: v } : p)))
+  const ok = (msg, fn) => run(async () => { await fn(); setDone(msg); setAsk('') })
+  const opts = <>{<option value="">Pick player</option>}{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</>
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card title="This season" className="lg:col-span-2">
+        <p>{data.matches.length} matches in {data.slots.length} slots · {finals.length} played</p>
+        {done && <p className="text-lime mt-2">{done}</p>}
+        <div className="mt-2"><Err err={err} /></div>
+      </Card>
+
+      <Card title="Add another cycle">
+        <p className="mb-3">Adds {cycle1.length} matches in {cycleSlots} slots (cycle {nextCycle}): a copy of cycle 1 with home and away {nextCycle % 2 === 0 ? 'swapped' : 'kept as in cycle 1'}. Everyone plays everyone one more time.</p>
+        {ask !== 'cycle' ? <button className={btnPrimary} disabled={busy} onClick={() => setAsk('cycle')}>Add cycle {nextCycle}</button> : (
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Add {cycle1.length} matches and {cycleSlots} slots?</span>
+            <button className={btnPrimary} disabled={busy} onClick={() => ok(`Cycle ${nextCycle} added.`, () => actions.addCycle(data.season.id, adminPin))}>Yes, add</button>
+            <button className={btnSecondary} onClick={() => setAsk('')}>Cancel</button>
+          </div>
+        )}
+      </Card>
+
+      <Card title={`Add a slot (slot ${lastSlot + 1})`}>
+        <p className="text-ink-muted text-[13px] mb-3">Pick who plays who. A player can appear once per slot. Use it for a rematch, a decider or a makeup game.</p>
+        <div className="space-y-2">
+          {pairs.map((p, i) => (
+            <div key={i} className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-2">
+              <select className={inputCls} value={p.home} aria-label={`Match ${i + 1} home`} onChange={(e) => setPair(i, 'home', e.target.value)}>{opts}</select>
+              <span className="text-ink-muted">v</span>
+              <select className={inputCls} value={p.away} aria-label={`Match ${i + 1} away`} onChange={(e) => setPair(i, 'away', e.target.value)}>{opts}</select>
+              <button className={btnSecondary} aria-label={`Remove match ${i + 1}`} disabled={pairs.length === 1} onClick={() => setPairs(pairs.filter((_, j) => j !== i))}>×</button>
+            </div>
+          ))}
+        </div>
+        {dup && <p className="text-live mt-2">A player can only play once per slot.</p>}
+        <div className="flex flex-wrap gap-2 mt-3">
+          <button className={btnSecondary} disabled={pairs.length >= Math.floor(data.players.length / 2)} onClick={() => setPairs([...pairs, { home: '', away: '' }])}>Add match</button>
+          <button className={btnPrimary} disabled={!ready || busy} onClick={() => ok(`Slot ${lastSlot + 1} added.`, async () => { await actions.addSlot(data.season.id, pairs, adminPin); setPairs([{ home: '', away: '' }]) })}>Add slot</button>
+        </div>
+      </Card>
+
+      <Card title={`Remove slot ${lastSlot}`} className="lg:col-span-2">
+        <p className="mb-3">{lastPlayed ? 'The last slot has played matches, so it cannot be removed. Undo those results first (Results tab).' : 'Undo for a slot added by mistake. Only the last slot, and only if nothing in it has been played. Pending scores and predictions for it are deleted.'}</p>
+        {ask !== 'remove' ? <button className={btnSecondary} disabled={busy || lastPlayed || data.slots.length <= 1} onClick={() => setAsk('remove')}>Remove slot {lastSlot}</button> : (
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Delete slot {lastSlot} and its matches?</span>
+            <button className={btnPrimary} disabled={busy} onClick={() => ok(`Slot ${lastSlot} removed.`, () => actions.removeSlot(data.season.id, lastSlot, adminPin))}>Yes, remove</button>
+            <button className={btnSecondary} onClick={() => setAsk('')}>Cancel</button>
+          </div>
+        )}
+      </Card>
+    </div>
+  )
+}
+
 // Finish the current season and start the next one. The fixtures are generated in the browser
 // (src/lib/fixtures.js) and the database checks they form a full home-and-away schedule.
 function SeasonsAdmin() {
@@ -219,6 +289,7 @@ export default function Admin() {
         {tab === 'Results' && <Results />}
         {tab === 'Players' && <div className="grid gap-4 lg:grid-cols-2">{data.players.map((p) => <PlayerRow key={p.id + p.name} p={p} />)}</div>}
         {tab === 'Slots' && <Slots />}
+        {tab === 'Fixtures' && <FixturesAdmin />}
         {tab === 'Seasons' && <SeasonsAdmin />}
       </AdminGate>
     </>
