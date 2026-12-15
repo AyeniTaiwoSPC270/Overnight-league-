@@ -1,0 +1,36 @@
+import { useLeague, useHistory } from '../lib/League.jsx'
+import { computeTable } from '../lib/stats.js'
+import { Badge, Card, Loading, PageTitle } from '../components/ui.jsx'
+
+export default function Seasons() {
+  const { data, error: e1 } = useLeague()
+  const { history, error: e2 } = useHistory()
+  if (!data || !history) return <Loading error={e1 || e2} />
+  const seasons = [...history].reverse() // newest first
+  return (
+    <>
+      <PageTitle title="Seasons" sub={`${history.length} season${history.length === 1 ? '' : 's'}`} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        {seasons.map(({ season, players, matches }) => {
+          const table = computeTable(players, matches)
+          return (
+            <Card key={season.id} title={season.name} right={<Badge kind={season.status === 'finished' ? 'ft' : 'approved'}>{season.status === 'finished' ? 'Finished' : season.status === 'live' ? 'Live' : 'Upcoming'}</Badge>} pad={false}>
+              {matches.length === 0 ? <p className="p-4 text-ink-muted">No results yet.</p> : (
+                <table className="w-full">
+                  <thead className="bg-raised"><tr><th className="label !text-ink px-3 py-2 text-left">Pos</th><th className="label !text-ink px-3 py-2 text-left">Player</th><th className="label !text-ink px-3 py-2 text-right">P</th><th className="label !text-ink px-3 py-2 text-right">GD</th><th className="label !text-ink px-3 py-2 text-right">Pts</th></tr></thead>
+                  <tbody>{table.map((r) => (
+                    <tr key={r.id} className="border-t border-line">
+                      <td className="px-3 py-2"><span className={r.pos === 1 && season.status === 'finished' ? 'display bg-lime text-bg px-2 rounded-[2px]' : ''}>{r.pos}</span></td>
+                      <td className="px-3 py-2 font-semibold">{r.name}</td><td className="px-3 py-2 text-right">{r.mp}</td>
+                      <td className="px-3 py-2 text-right">{r.gd > 0 ? `+${r.gd}` : r.gd}</td><td className="px-3 py-2 text-right font-semibold">{r.pts}</td>
+                    </tr>))}</tbody>
+                </table>
+              )}
+            </Card>
+          )
+        })}
+      </div>
+      <p className="text-ink-muted text-[13px] mt-3">The admin finishes a season and starts the next one from Admin, then Seasons. A finished season stays here for good and counts toward All-time and the Hall of fame.</p>
+    </>
+  )
+}

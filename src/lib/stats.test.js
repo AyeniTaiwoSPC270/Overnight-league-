@@ -185,3 +185,71 @@ describe('misc', () => {
     expect(predictionPoints({ hg: 0, ag: 1 }, { hg: 2, ag: 1 })).toBe(0)
   })
 })
+
+import { computeTitleRace, predictionLeaderboard, computeAllTime, computeHallOfFame, seasonChampion } from './stats.js'
+
+describe('title race', () => {
+  const fin = (home, away, hg, ag) => ({ ...m(home, away, hg, ag), status: 'final' })
+  const todo = (home, away) => ({ id: `t${++n}`, home, away, status: 'scheduled' })
+  it('maxPts adds 3 per remaining match; a player who cannot reach the leader is out', () => {
+    // a has 6 pts; d has 0 pts and only one match left (max 3 < 6) -> out. b has 3 pts + 2 left (max 9) -> in.
+    const ms = [fin('a', 'd', 3, 0), fin('a', 'c', 1, 0), fin('b', 'd', 1, 0), todo('b', 'c'), todo('b', 'a'), todo('d', 'c')]
+    const t = computeTable(P, ms.filter((x) => x.status === 'final'))
+    const race = computeTitleRace(t, ms)
+    const r = (id) => race.find((x) => x.id === id)
+    expect(r('a')).toMatchObject({ pts: 6, remaining: 1, maxPts: 9 })
+    expect(r('d')).toMatchObject({ remaining: 1, maxPts: 3, status: 'Out', canWin: false })
+    expect(r('b').status).toBe('In the race')
+    expect(r('a').pointsToClinch).toBe(r('b').maxPts + 1 - 6)
+  })
+  it('level on points with the leader is still alive (tiebreaks decide)', () => {
+    const ms = [fin('a', 'b', 1, 0), todo('c', 'd'), todo('b', 'a')]
+    const race = computeTitleRace(computeTable(P, ms.filter((x) => x.status === 'final')), ms)
+    expect(race.find((x) => x.id === 'c').maxPts).toBe(3) // 0 + 3, leader has 3
+    expect(race.find((x) => x.id === 'c').canWin).toBe(true)
+  })
+  it('clinched: leader has more than anyone can reach; season over: champion and out', () => {
+    const ms = [fin('a', 'b', 5, 0), fin('a', 'c', 5, 0), fin('a', 'd', 5, 0), todo('b', 'c')]
+    const race = computeTitleRace(computeTable(P, ms.filter((x) => x.status === 'final')), ms)
+    expect(race[0].status).toBe('Champion (clinched)')
+    const all = ms.map((x) => ({ ...x, status: 'final' }))
+    const end = computeTitleRace(computeTable(P, all.map((x) => ({ ...x, hg: x.hg ?? 0, ag: x.ag ?? 0 }))), all)
+    expect(end[0].status).toBe('Champion')
+    expect(end[1].status).toBe('Out')
+  })
+})
+
+describe('prediction leaderboard', () => {
+  it('sums points, counts exact and correct, ignores unscored picks', () => {
+    const preds = [
+      { playerId: 'a', points: 3 }, { playerId: 'a', points: 1 }, { playerId: 'a', points: null },
+      { playerId: 'b', points: 1 }, { playerId: 'b', points: 1 }, { playerId: 'b', points: 1 },
+    ]
+    const lb = predictionLeaderboard(P, preds)
+    expect(lb[0]).toMatchObject({ id: 'a', points: 4, exact: 1, correct: 1, played: 2, pos: 1 }) // the null pick is ignored
+    expect(lb[1]).toMatchObject({ id: 'b', points: 3, exact: 0, correct: 3, played: 3 })
+    // level on points: more exact scores wins, then listing order
+    const tie = predictionLeaderboard(P, [{ playerId: 'a', points: 1 }, { playerId: 'a', points: 1 }, { playerId: 'a', points: 1 }, { playerId: 'b', points: 3 }])
+    expect(tie[0].id).toBe('b')
+  })
+})
+
+describe('all-time and hall of fame', () => {
+  const s1 = { season: { id: 's1', name: 'S1', status: 'finished' }, players: P, matches: [m('a', 'b', 3, 0), m('c', 'd', 1, 1)] }
+  const s2 = { season: { id: 's2', name: 'S2', status: 'finished' }, players: P, matches: [m('b', 'a', 2, 0), m('d', 'c', 1, 0)] }
+  const s3 = { season: { id: 's3', name: 'S3', status: 'live' }, players: P, matches: [m('a', 'c', 1, 0)] }
+  it('counts titles for finished seasons only and sums the numbers', () => {
+    const at = computeAllTime([s1, s2, s3])
+    const a = at.rows.find((r) => r.id === 'a'), b = at.rows.find((r) => r.id === 'b')
+    expect(a).toMatchObject({ titles: 1, seasons: 3, mp: 3, pts: 6, gf: 4, ga: 2 })
+    expect(b).toMatchObject({ titles: 1 })
+    expect(at.rows.find((r) => r.id === 'c').titles).toBe(0) // S3 is live: no title yet
+    expect(at.h2h.a.b).toMatchObject({ mp: 2, w: 1, l: 1, gd: 1 })
+  })
+  it('hall of fame lists the champion of every season', () => {
+    const hof = computeHallOfFame([s1, s2])
+    expect(hof[0].champion.id).toBe('a')
+    expect(hof[1].champion.id).toBe('b')
+    expect(seasonChampion(P, [])).toBeNull()
+  })
+})

@@ -12,6 +12,11 @@ import Players from './pages/Players.jsx'
 import H2H from './pages/H2H.jsx'
 import Awards from './pages/Awards.jsx'
 import Admin from './pages/Admin.jsx'
+import Predictions from './pages/Predictions.jsx'
+import TitleRace from './pages/TitleRace.jsx'
+import Seasons from './pages/Seasons.jsx'
+import AllTime from './pages/AllTime.jsx'
+import HallOfFame from './pages/HallOfFame.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -27,6 +32,11 @@ createRoot(document.getElementById('root')).render(
             <Route path="players/:id" element={<Players />} />
             <Route path="h2h" element={<H2H />} />
             <Route path="awards" element={<Awards />} />
+            <Route path="predictions" element={<Predictions />} />
+            <Route path="title-race" element={<TitleRace />} />
+            <Route path="seasons" element={<Seasons />} />
+            <Route path="all-time" element={<AllTime />} />
+            <Route path="hall-of-fame" element={<HallOfFame />} />
             <Route path="admin" element={<Admin />} />
           </Route>
         </Routes>

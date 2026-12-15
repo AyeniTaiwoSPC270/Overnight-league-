@@ -6,11 +6,13 @@
 //   { season: {id,name}, players: [{id,name,entryId,clubs:[...]}],
 //     matches: [{id,no,slot,round,cycle,home,away,homeEntry,awayEntry,hg,ag,homeClub,awayClub,status,approvedAt}],
 //     submissions: [{id,matchId,hg,ag,homeClub,awayClub,by,createdAt}]   (pending only)
-//     slots: [{slot,startedAt}] }
+//     slots: [{slot,startedAt}],
+//     predictions: [{id,matchId,playerId,hg,ag,points}]   (only those already visible: slot started or match final)
+//     seasons: [{id,name,status}], config: {predictOwnMatch} }
 // home/away are PLAYER ids. Every action throws Error(message) on failure.
 
 import { createClient } from '@supabase/supabase-js'
-import { season2Fixtures } from './fixtures.js'
+import { season2Fixtures, generateFixtures } from './fixtures.js'
 
 const URL = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -31,13 +33,18 @@ function makeSupabaseStore() {
 
   return {
     async load() {
-      const [season] = must(await sb.from('seasons').select('id,name').eq('status', 'live').order('created_at', { ascending: false }).limit(1))
-      if (!season) throw new Error('No live season found. Did you run seed.sql?')
-      const [entries, matches, subs, slots] = await Promise.all([
+      const seasons = must(await sb.from('seasons').select('id,name,status').order('created_at', { ascending: false }))
+      // The live season if there is one, else the latest (for example right after finishing a season).
+      const season = seasons.find((x) => x.status === 'live') ?? seasons[0]
+      if (!season) throw new Error('No season found. Did you run seed.sql?')
+      const [entries, matches, subs, slots, preds, cfg, everyone] = await Promise.all([
         sb.from('entries').select('id,clubs,player:players(id,name)').eq('season_id', season.id).then(must),
         sb.from('matches').select('*').eq('season_id', season.id).order('match_no').then(must),
         sb.from('submissions').select('*, match:matches!inner(season_id)').eq('match.season_id', season.id).eq('status', 'pending').then(must),
         sb.from('slots').select('slot_no,started_at').eq('season_id', season.id).order('slot_no').then(must),
+        sb.from('predictions').select('id,match_id,player_id,home_goals,away_goals,points,match:matches!inner(season_id)').eq('match.season_id', season.id).then(must),
+        sb.from('app_config').select('key,value').then(must),
+        sb.from('players').select('id,name').eq('is_admin', false).order('name').then(must),
       ])
       const byEntry = new Map(entries.map((e) => [e.id, e.player.id]))
       return {
@@ -53,12 +60,32 @@ function makeSupabaseStore() {
         })),
         submissions: subs.map((s) => ({ id: s.id, matchId: s.match_id, hg: s.home_goals, ag: s.away_goals, homeClub: s.home_club, awayClub: s.away_club, by: s.submitted_by, createdAt: s.created_at })),
         slots: slots.map((s) => ({ slot: s.slot_no, startedAt: s.started_at })),
+        predictions: preds.map((x) => ({ id: x.id, matchId: x.match_id, playerId: x.player_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
+        allPlayers: everyone, seasons, config: { predictOwnMatch: (cfg.find((c) => c.key === 'predict_own_match')?.value ?? 'true') === 'true' },
       }
+    },
+    // Every season's finished matches, for Seasons / All-time / Hall of fame. Player ids are global.
+    async loadHistory() {
+      const [seasons, entries, matches] = await Promise.all([
+        sb.from('seasons').select('id,name,status,created_at').order('created_at').then(must),
+        sb.from('entries').select('id,season_id,player:players(id,name)').then(must),
+        sb.from('matches').select('id,season_id,match_no,slot,cycle,home_entry_id,away_entry_id,home_goals,away_goals').eq('status', 'final').then(must),
+      ])
+      const entry = new Map(entries.map((e) => [e.id, e]))
+      return seasons.map((season) => ({
+        season,
+        players: entries.filter((e) => e.season_id === season.id).map((e) => ({ id: e.player.id, name: e.player.name }))
+          .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+        matches: matches.filter((m) => m.season_id === season.id).map((m) => ({
+          id: m.id, no: m.match_no, slot: m.slot, cycle: m.cycle,
+          home: entry.get(m.home_entry_id).player.id, away: entry.get(m.away_entry_id).player.id, hg: m.home_goals, ag: m.away_goals,
+        })),
+      }))
     },
     // Live updates: any change to results, submissions or slots triggers a reload.
     subscribe(onChange) {
       const ch = sb.channel('league')
-      for (const table of ['matches', 'submissions', 'slots']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
+      for (const table of ['matches', 'submissions', 'slots', 'predictions']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
       ch.subscribe()
       return () => sb.removeChannel(ch)
     },
@@ -73,6 +100,16 @@ function makeSupabaseStore() {
     renamePlayer: (playerId, name, pin) => rpc('rename_player', { p_player: playerId, p_name: name, p_admin_pin: pin }),
     setClubs: (entryId, clubs, pin) => rpc('set_clubs', { p_entry: entryId, p_clubs: clubs, p_admin_pin: pin }),
     setSlotStarted: (seasonId, slot, started, pin) => rpc('set_slot_started', { p_season: seasonId, p_slot: slot, p_started: started, p_admin_pin: pin }),
+    submitPrediction: (a) => rpc('submit_prediction', { p_match: a.matchId, p_player: a.playerId, p_pin: a.pin, p_hg: a.hg, p_ag: a.ag }),
+    // Reading your own picks needs your PIN, because other people's picks stay hidden until the slot starts.
+    async myPredictions(playerId, pin) { return (await rpc('my_predictions', { p_player: playerId, p_pin: pin })).predictions },
+    addPlayer: (name, pin) => rpc('add_player', { p_name: name, p_admin_pin: pin }),
+    finishSeason: (seasonId, pin) => rpc('finish_season', { p_season: seasonId, p_admin_pin: pin }),
+    // playerIds order = player numbers 1..n in the fixtures.
+    createSeason: (name, playerIds, pin) => rpc('create_season', {
+      p_name: name, p_player_ids: playerIds, p_admin_pin: pin,
+      p_fixtures: generateFixtures(playerIds.length).map((f) => ({ match_no: f.matchNo, slot: f.slot, round: f.round, cycle: f.cycle, home: f.home, away: f.away })),
+    }),
   }
 }
 
@@ -105,6 +142,8 @@ function makeDemoStore() {
       season: { id: 'demo', name: 'Season 2' }, players, matches,
       submissions: [{ id: 's1', matchId: 'm25', hg: 2, ag: 1, homeClub: 'Club 1A', awayClub: 'Club 5B', by: 'p1', createdAt: new Date().toISOString() }],
       slots: Array.from({ length: 14 }, (_, i) => ({ slot: i + 1, startedAt: i < 6 ? new Date(2026, 11, i + 1).toISOString() : null })),
+      predictions: [], myPicks: [], archive: [], extras: [], config: { predictOwnMatch: true },
+      seasons: [{ id: 'demo', name: 'Season 2', status: 'live' }],
     }
   }
   let state
@@ -113,11 +152,60 @@ function makeDemoStore() {
   const save = () => { try { localStorage.setItem(KEY_LS, JSON.stringify(state)) } catch { /* private mode */ } listeners.forEach((f) => f()) }
   const adminOk = (pin) => { if (pin !== ADMIN_PIN) throw new Error('Wrong PIN') }
   const match = (id) => state.matches.find((m) => m.id === id)
-  const finalize = (id, r) => Object.assign(match(id), { hg: r.hg, ag: r.ag, homeClub: r.homeClub || null, awayClub: r.awayClub || null, status: 'final', approvedAt: new Date().toISOString() })
+  const finalize = (id, r) => {
+    Object.assign(match(id), { hg: r.hg, ag: r.ag, homeClub: r.homeClub || null, awayClub: r.awayClub || null, status: 'final', approvedAt: new Date().toISOString() })
+    // Same scoring as the database: 3 exact, 1 right result, else 0.
+    for (const x of state.predictions.filter((q) => q.matchId === id)) x.points = x.hg === r.hg && x.ag === r.ag ? 3 : Math.sign(x.hg - x.ag) === Math.sign(r.hg - r.ag) ? 1 : 0
+  }
   const dropPending = (matchId) => { state.submissions = state.submissions.filter((s) => s.matchId !== matchId) }
 
   return {
-    async load() { return structuredClone(state) },
+    async load() {
+      const snap = structuredClone(state)
+      // Picks become visible once their slot has started or the match is final.
+      const visible = (matchId) => { const m = match(matchId); return m.status === 'final' || state.slots.find((x) => x.slot === m.slot)?.startedAt }
+      snap.predictions = state.predictions.filter((x) => visible(x.matchId))
+      delete snap.myPicks; delete snap.archive; delete snap.extras
+      snap.seasons = [...state.archive.map((a) => a.season), state.season]
+      const seen = new Map([...state.archive.flatMap((a) => a.players), ...state.players, ...(state.extras || [])].map((p) => [p.id, { id: p.id, name: p.name }]))
+      snap.allPlayers = [...seen.values()]
+      return snap
+    },
+    async loadHistory() {
+      const done = (ps, ms) => ms.filter((m) => m.status === 'final').map((m) => ({ id: m.id, no: m.no, slot: m.slot, cycle: m.cycle, home: m.home, away: m.away, hg: m.hg, ag: m.ag }))
+      return [...state.archive, { season: state.season, players: state.players, matches: state.matches }]
+        .map((x) => ({ season: x.season, players: x.players.map((p) => ({ id: p.id, name: p.name })), matches: done(x.players, x.matches) }))
+    },
+    async submitPrediction(a) {
+      if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      const m = match(a.matchId)
+      if (m.status === 'final') throw new Error('Match already played.')
+      if (state.slots.find((x) => x.slot === m.slot)?.startedAt) throw new Error('Predictions for this slot are locked.')
+      if (!state.config.predictOwnMatch && [m.home, m.away].includes(a.playerId)) throw new Error('You cannot predict your own match.')
+      state.predictions = state.predictions.filter((x) => !(x.matchId === a.matchId && x.playerId === a.playerId))
+      state.predictions.push({ id: `pr${Date.now()}${a.matchId}`, matchId: a.matchId, playerId: a.playerId, hg: a.hg, ag: a.ag, points: null })
+      save(); return { ok: true }
+    },
+    async myPredictions(playerId, pin) {
+      if (pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      return state.predictions.filter((x) => x.playerId === playerId).map((x) => ({ matchId: x.matchId, hg: x.hg, ag: x.ag }))
+    },
+    async addPlayer(name, pin) { adminOk(pin); if (!name.trim()) throw new Error('Name must be 1 to 30 characters.'); const id = `p${Date.now()}`; state.extras = [...(state.extras || []), { id, name: name.trim(), entryId: `e${id}`, clubs: [] }]; save(); return { ok: true, id } },
+    async finishSeason(_id, pin) { adminOk(pin); state.season.status = 'finished'; save(); return { ok: true } },
+    async createSeason(name, playerIds, pin) {
+      adminOk(pin)
+      if (playerIds.length < 2 || playerIds.length % 2) throw new Error('A season needs an even number of players.')
+      state.archive.push({ season: { ...state.season, status: 'finished' }, players: state.players, matches: state.matches })
+      const pool = [...state.players, ...state.archive.flatMap((a) => a.players), ...(state.extras || [])]
+      const chosen = playerIds.map((id) => pool.find((p) => p.id === id))
+      const id = `demo${state.archive.length + 1}`
+      state.season = { id, name, status: 'live' }
+      state.players = chosen
+      state.matches = generateFixtures(chosen.length).map((f) => ({ id: `${id}m${f.matchNo}`, no: f.matchNo, slot: f.slot, round: f.round, cycle: f.cycle, home: chosen[f.home - 1].id, away: chosen[f.away - 1].id, homeEntry: chosen[f.home - 1].entryId, awayEntry: chosen[f.away - 1].entryId, hg: null, ag: null, homeClub: null, awayClub: null, status: 'scheduled', approvedAt: null }))
+      state.slots = Array.from({ length: Math.max(...state.matches.map((m) => m.slot)) }, (_, i) => ({ slot: i + 1, startedAt: null }))
+      state.submissions = []; state.predictions = []
+      save(); return { ok: true, id }
+    },
     subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb) },
     async verifyAdmin(pin) { adminOk(pin); return { ok: true } },
     async submitScore(a) {

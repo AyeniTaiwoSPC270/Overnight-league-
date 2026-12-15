@@ -264,3 +264,88 @@ export function predictionPoints(pred, actual) {
   if (pred.hg === actual.hg && pred.ag === actual.ag) return 3
   return Math.sign(pred.hg - pred.ag) === Math.sign(actual.hg - actual.ag) ? 1 : 0
 }
+
+// ------------------------------------------------------------------ Phase 2
+
+/**
+ * Title race. `allMatches` includes unplayed ones ({home, away, status}); `table` is computeTable's output.
+ * maxPts = points now + 3 for every match still to play.
+ * A player is OUT when even a perfect run cannot reach the leader's CURRENT points (the leader never loses points).
+ * Level on points is still alive: the tiebreaks (GD, GF, head-to-head) decide.
+ * The leader has CLINCHED when they already have more than anyone else can reach.
+ */
+export function computeTitleRace(table, allMatches) {
+  const left = new Map(table.map((r) => [r.id, 0]))
+  for (const m of allMatches) {
+    if (m.status === 'final') continue
+    if (left.has(m.home)) left.set(m.home, left.get(m.home) + 1)
+    if (left.has(m.away)) left.set(m.away, left.get(m.away) + 1)
+  }
+  const leaderPts = table.length ? table[0].pts : 0
+  const rows = table.map((r) => ({ id: r.id, name: r.name, pos: r.pos, pts: r.pts, mp: r.mp, remaining: left.get(r.id), maxPts: r.pts + WIN_PTS * left.get(r.id) }))
+  const done = rows.length > 0 && rows.every((r) => r.remaining === 0)
+  const out = rows.map((r, i) => {
+    const bestOther = Math.max(-1, ...rows.filter((_, j) => j !== i).map((o) => o.maxPts))
+    let status = 'In the race'
+    if (done) status = i === 0 ? 'Champion' : 'Out'
+    else if (i === 0 && r.mp > 0 && r.pts > bestOther) status = 'Champion (clinched)'
+    else if (r.maxPts < leaderPts) status = 'Out'
+    return { ...r, status, canWin: !status.startsWith('Out'), gapToLeader: leaderPts - r.pts, pointsToClinch: i === 0 ? Math.max(0, bestOther + 1 - r.pts) : null }
+  })
+  return out
+}
+
+/** Prediction leaderboard: 3 exact, 1 right result, from predictions that already have points. */
+export function predictionLeaderboard(players, predictions) {
+  const rows = players.map((p, i) => {
+    const mine = predictions.filter((x) => x.playerId === p.id && x.points !== null && x.points !== undefined)
+    return { id: p.id, name: p.name, points: sum(mine.map((x) => x.points)), exact: mine.filter((x) => x.points === 3).length, correct: mine.filter((x) => x.points === 1).length, played: mine.length, _i: i }
+  })
+  rows.sort((a, b) => b.points - a.points || b.exact - a.exact || a._i - b._i)
+  return rows.map(({ _i, ...r }, idx) => ({ ...r, pos: idx + 1 }))
+}
+
+// ------------------------------------------------------------------ Phase 3
+// seasonsData: [{ season: {id,name,status}, players: [{id,name}], matches: [final matches in the usual shape] }]
+// Player ids are the global player ids, so the same person is the same row across seasons.
+
+/** Champion of one season: the table leader (only if somebody has played). */
+export function seasonChampion(players, matches) {
+  const table = computeTable(players, matches)
+  return table.length && table[0].mp > 0 ? table[0] : null
+}
+
+/** Hall of fame: for every season, its champion and its awards. Finished seasons carry a real title. */
+export function computeHallOfFame(seasonsData) {
+  return seasonsData.map(({ season, players, matches }) => ({
+    season,
+    champion: seasonChampion(players, matches),
+    awards: computeAwards(players, matches),
+    played: matches.length,
+  }))
+}
+
+/** All-time stats: titles (finished seasons only), summed table numbers and combined head-to-head. */
+export function computeAllTime(seasonsData) {
+  const byId = new Map()
+  const allMatches = []
+  for (const { season, players, matches } of seasonsData) {
+    const table = computeTable(players, matches)
+    table.forEach((r) => {
+      const t = byId.get(r.id) || { id: r.id, name: r.name, seasons: 0, titles: 0, mp: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, bestFinish: null }
+      t.name = r.name
+      if (r.mp > 0) {
+        t.seasons++
+        t.bestFinish = t.bestFinish === null ? r.pos : Math.min(t.bestFinish, r.pos)
+        if (season.status === 'finished' && r.pos === 1) t.titles++
+      }
+      for (const k of ['mp', 'w', 'd', 'l', 'gf', 'ga', 'pts']) t[k] += r[k]
+      byId.set(r.id, t)
+    })
+    allMatches.push(...matches)
+  }
+  const rows = [...byId.values()].map((t) => ({ ...t, gd: t.gf - t.ga, ppg: t.mp ? t.pts / t.mp : 0 }))
+  rows.sort((a, b) => b.titles - a.titles || b.pts - a.pts || b.gd - a.gd || a.name.localeCompare(b.name))
+  const players = rows.map((r) => ({ id: r.id, name: r.name }))
+  return { rows: rows.map((r, i) => ({ ...r, pos: i + 1 })), players, h2h: computeH2H(players, allMatches), matches: allMatches, awards: computeAwards(players, allMatches) }
+}

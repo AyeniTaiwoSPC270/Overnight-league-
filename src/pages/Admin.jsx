@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const TABS = ['Approvals', 'Results', 'Players', 'Slots']
+const TABS = ['Approvals', 'Results', 'Players', 'Slots', 'Seasons']
 
 // Runs an admin action and shows its error (wrong PIN, lockout...) instead of failing silently.
 function useRun() {
@@ -135,6 +135,75 @@ function Slots() {
   )
 }
 
+// Finish the current season and start the next one. The fixtures are generated in the browser
+// (src/lib/fixtures.js) and the database checks they form a full home-and-away schedule.
+function SeasonsAdmin() {
+  const { data, adminPin, actions, finals } = useLeague()
+  const { err, busy, run } = useRun()
+  const [name, setName] = useState(`Season ${data.seasons.length + 2}`)
+  const [picked, setPicked] = useState(() => new Set(data.players.map((p) => p.id)))
+  const [newName, setNewName] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [done, setDone] = useState('')
+  const everyone = data.allPlayers
+  const n = picked.size
+  const valid = n >= 2 && n % 2 === 0 && name.trim().length > 0
+  const toggle = (id) => setPicked((cur) => { const x = new Set(cur); if (x.has(id)) x.delete(id); else x.add(id); return x })
+  const left = data.matches.length - finals.length
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card title={`Current: ${data.season.name}`} right={data.season.status}>
+        <p className="mb-3">{finals.length} of {data.matches.length} played{left ? `, ${left} left` : ''}.</p>
+        {data.season.status === 'live' ? (
+          <>
+            <button className={btnSecondary} disabled={busy} onClick={() => run(async () => { await actions.finishSeason(data.season.id, adminPin); setDone('Season finished and archived.') })}>Finish season</button>
+            <p className="text-ink-muted text-[13px] mt-2">Finishing archives it and awards the title. Starting a new season also finishes this one.</p>
+          </>
+        ) : <p className="text-ink-muted">This season is finished.</p>}
+        {done && <p className="text-lime mt-2">{done}</p>}
+        <div className="mt-4"><Err err={err} /></div>
+      </Card>
+
+      <Card title="Add a player">
+        <div className="flex gap-2">
+          <input className={inputCls} placeholder="Player name" value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <button className={btnSecondary} disabled={busy || !newName.trim()} onClick={() => run(async () => { await actions.addPlayer(newName, adminPin); setNewName('') })}>Add</button>
+        </div>
+        <p className="text-ink-muted text-[13px] mt-2">New players have no PIN. Set one under Players once they are in a season.</p>
+      </Card>
+
+      <Card title="Start a new season" className="lg:col-span-2">
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-3">
+            <Field label="Season name"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+            <p className={valid ? 'text-lime' : 'text-live'}>{n} players selected: {valid ? `${n * (n - 1)} matches, ${(n - 1) * 2} slots` : 'pick an even number, at least 2'}</p>
+            <p className="text-ink-muted text-[13px]">Fixtures are generated with the circle method: everyone plays everyone home and away. Clubs carry over from each player's last season, and you can edit them under Players.</p>
+          </div>
+          <div className="grid grid-cols-2 gap-1 content-start">
+            {everyone.map((p) => (
+              <label key={p.id} className="flex items-center gap-2 h-11 px-2 border border-line rounded-[6px] bg-raised">
+                <input type="checkbox" className="!min-h-0 w-5 h-5" checked={picked.has(p.id)} onChange={() => toggle(p.id)} />
+                <span>{p.name}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          {confirm !== 'ask' ? (
+            <button className={btnPrimary} disabled={!valid || busy} onClick={() => setConfirm('ask')}>Start season</button>
+          ) : (
+            <>
+              <span>Finish {data.season.name} and start {name.trim()}?</span>
+              <button className={btnPrimary} disabled={busy} onClick={() => run(async () => { await actions.createSeason(name.trim(), everyone.filter((p) => picked.has(p.id)).map((p) => p.id), adminPin); setConfirm(''); setDone(`${name.trim()} started.`) })}>Yes, start it</button>
+              <button className={btnSecondary} onClick={() => setConfirm('')}>Cancel</button>
+            </>
+          )}
+        </div>
+      </Card>
+    </div>
+  )
+}
+
 export default function Admin() {
   const { data, error } = useLeague()
   const [tab, setTab] = useState('Approvals')
@@ -150,6 +219,7 @@ export default function Admin() {
         {tab === 'Results' && <Results />}
         {tab === 'Players' && <div className="grid gap-4 lg:grid-cols-2">{data.players.map((p) => <PlayerRow key={p.id + p.name} p={p} />)}</div>}
         {tab === 'Slots' && <Slots />}
+        {tab === 'Seasons' && <SeasonsAdmin />}
       </AdminGate>
     </>
   )

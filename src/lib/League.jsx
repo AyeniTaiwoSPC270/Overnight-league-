@@ -1,7 +1,7 @@
 // One place that loads the season, keeps it fresh and derives the numbers every page needs.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { store, isDemo } from './data.js'
-import { computeTable, computeAwards, computeRatings, computeH2H } from './stats.js'
+import { computeTable, computeAwards, computeRatings, computeH2H, computeTitleRace, predictionLeaderboard } from './stats.js'
 
 const Ctx = createContext(null)
 export const useLeague = () => useContext(Ctx)
@@ -34,6 +34,8 @@ export function LeagueProvider({ children }) {
       ratings: computeRatings(players, finals, table),
       awards: computeAwards(players, finals),
       h2h: computeH2H(players, finals),
+      titleRace: computeTitleRace(table, data.matches),
+      predictionBoard: predictionLeaderboard(players, data.predictions),
       nameOf: (id) => players.find((p) => p.id === id)?.name ?? '?',
       pendingByMatch: new Map(data.submissions.map((s) => [s.matchId, s])),
     }
@@ -50,9 +52,20 @@ export function LeagueProvider({ children }) {
       submitScore: act(store.submitScore), approve: act(store.approve), editApprove: act(store.editApprove),
       reject: act(store.reject), setResult: act(store.setResult), clearResult: act(store.clearResult),
       resetPin: act(store.resetPin), renamePlayer: act(store.renamePlayer), setClubs: act(store.setClubs),
-      setSlotStarted: act(store.setSlotStarted),
+      setSlotStarted: act(store.setSlotStarted), submitPrediction: act(store.submitPrediction),
+      addPlayer: act(store.addPlayer), finishSeason: act(store.finishSeason), createSeason: act(store.createSeason),
+      myPredictions: store.myPredictions,
     },
   }), [data, error, derived, adminPin, refresh, act])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+/** Every season's finished matches (for Seasons, All-time, Hall of fame). Reloads when the current season changes. */
+export function useHistory() {
+  const { data } = useLeague()
+  const [history, setHistory] = useState(null)
+  const [error, setError] = useState(null)
+  useEffect(() => { store.loadHistory().then(setHistory).catch((e) => setError(e.message)) }, [data])
+  return { history, error }
 }

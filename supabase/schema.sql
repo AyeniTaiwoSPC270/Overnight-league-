@@ -100,7 +100,6 @@ create policy read_all on entries for select using (true);
 create policy read_all on matches for select using (true);
 create policy read_all on slots for select using (true);
 create policy read_all on submissions for select using (true);
-create policy read_all on predictions for select using (true);
 create policy read_all on app_config for select using (true);
 
 revoke all on all tables in schema public from anon, authenticated;
@@ -339,3 +338,99 @@ grant execute on function submit_score, submit_prediction, verify_admin, approve
 
 -- Live updates for the big screen.
 alter publication supabase_realtime add table matches, submissions, slots;
+-- ---------- Phase 2: predictions stay hidden until the slot starts ----------
+-- Everyone can read a prediction only once its slot has started or the match is final,
+-- so nobody can copy someone else's pick. Players read their own through my_predictions().
+drop policy if exists read_all on predictions;
+create policy read_locked on predictions for select using (
+  exists (
+    select 1 from matches m
+    left join slots s on s.season_id = m.season_id and s.slot_no = m.slot
+    where m.id = predictions.match_id and (m.status = 'final' or s.started_at is not null)
+  )
+);
+
+create or replace function my_predictions(p_player uuid, p_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  return jsonb_build_object('ok', true, 'predictions', coalesce(
+    (select jsonb_agg(jsonb_build_object('matchId', match_id, 'hg', home_goals, 'ag', away_goals)) from predictions where player_id = p_player),
+    '[]'::jsonb));
+end $$;
+
+-- ---------- Phase 3: seasons ----------
+create or replace function add_player(p_name text, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; pid uuid;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if p_name is null or length(trim(p_name)) = 0 or length(p_name) > 30 then return _fail('Name must be 1 to 30 characters.'); end if;
+  insert into players (name) values (trim(p_name)) returning id into pid;
+  return jsonb_build_object('ok', true, 'id', pid);
+end $$;
+
+create or replace function finish_season(p_season uuid, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  update seasons set status = 'finished' where id = p_season;
+  if not found then return _fail('Season not found'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Starts a new live season. The fixtures come from the generator in src/lib/fixtures.js (keys: match_no, slot,
+-- round, cycle, home, away; home/away are 1-based positions in p_player_ids). Any live season is archived first.
+-- Each player's clubs are carried over from their latest previous entry; the admin can edit them after.
+create or replace function create_season(p_name text, p_player_ids uuid[], p_fixtures jsonb, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; n int; sid uuid; bad int;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if p_name is null or length(trim(p_name)) = 0 or length(p_name) > 40 then return _fail('Season name must be 1 to 40 characters.'); end if;
+  n := coalesce(cardinality(p_player_ids), 0);
+  if n < 2 or n % 2 <> 0 then return _fail('A season needs an even number of players.'); end if;
+  if (select count(distinct id) from players where id = any(p_player_ids) and not is_admin) <> n then
+    return _fail('Pick distinct players from the player list.');
+  end if;
+  if p_fixtures is null or jsonb_typeof(p_fixtures) <> 'array' or jsonb_array_length(p_fixtures) <> n * (n - 1) then
+    return _fail('Fixtures must be a full home-and-away schedule.');
+  end if;
+  select count(*) into bad from jsonb_to_recordset(p_fixtures) as f(match_no int, slot int, round int, cycle int, home int, away int)
+   where f.home is null or f.away is null or f.home = f.away or f.home not between 1 and n or f.away not between 1 and n
+      or f.match_no is null or f.slot is null or f.round is null or f.cycle is null;
+  if bad > 0 then return _fail('Fixtures are invalid.'); end if;
+
+  update seasons set status = 'finished' where status = 'live';
+  insert into seasons (name, status) values (trim(p_name), 'live') returning id into sid;
+
+  insert into entries (season_id, player_id, clubs)
+  select sid, u.pid, coalesce((
+      select e.clubs from entries e join seasons s on s.id = e.season_id
+      where e.player_id = u.pid and e.season_id <> sid order by s.created_at desc limit 1), '{}')
+  from unnest(p_player_ids) as u(pid);
+
+  insert into slots (season_id, slot_no)
+  select sid, g from generate_series(1, (select max(slot) from jsonb_to_recordset(p_fixtures) as f(slot int))) g;
+
+  insert into matches (season_id, match_no, slot, round, cycle, home_entry_id, away_entry_id)
+  select sid, f.match_no, f.slot, f.round, f.cycle, he.id, ae.id
+  from jsonb_to_recordset(p_fixtures) as f(match_no int, slot int, round int, cycle int, home int, away int)
+  join (select pid, idx from unnest(p_player_ids) with ordinality as u(pid, idx)) hp on hp.idx = f.home
+  join (select pid, idx from unnest(p_player_ids) with ordinality as u(pid, idx)) ap on ap.idx = f.away
+  join entries he on he.season_id = sid and he.player_id = hp.pid
+  join entries ae on ae.season_id = sid and ae.player_id = ap.pid;
+
+  return jsonb_build_object('ok', true, 'id', sid);
+end $$;
+
+grant execute on function my_predictions(uuid, text), add_player(text, text), finish_season(uuid, text),
+  create_season(text, uuid[], jsonb, text) to anon, authenticated;
+
+alter publication supabase_realtime add table predictions;

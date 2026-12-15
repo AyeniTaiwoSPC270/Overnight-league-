@@ -2,13 +2,13 @@ import { useLeague } from '../lib/League.jsx'
 import { Card, Loading, PageTitle } from '../components/ui.jsx'
 
 // Goal-difference cell colour: green when the row player dominates, red when dominated.
-function gdStyle(gd, max) {
+export function gdStyle(gd, max) {
   if (!gd || !max) return {}
   const a = Math.min(1, Math.abs(gd) / max) * 0.55
   return { background: gd > 0 ? `rgba(184,243,58,${a})` : `rgba(255,64,83,${a})`, color: a > 0.35 ? '#0A0D13' : undefined }
 }
 
-function Grid({ players, cell, style }) {
+export function Grid({ players, cell, style }) {
   return (
     <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-center">
       <thead className="bg-raised"><tr><th className="p-2" />{players.map((p) => <th key={p.id} className="label !text-ink p-2">{p.name.replace('Player ', 'P')}</th>)}</tr></thead>

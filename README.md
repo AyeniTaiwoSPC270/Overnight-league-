@@ -43,6 +43,19 @@ Import the repo, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as environ
 - Can players predict their own match (Phase 2)? `update app_config set value='false' where key='predict_own_match';`
 - Form trend thresholds, Golden Glove minimum games: top of `src/lib/stats.js`.
 
+## Pages
+
+Home, Table, Fixtures, Submit score, Players and profiles, Head-to-head, Awards, **Predictions**, **Title race**, **Seasons**, **All-time**, **Hall of fame**, Admin.
+
+- **Predictions:** players unlock with their PIN, predict every match in a slot before the admin starts it (Admin, Slots). 3 points for the exact score, 1 for the right result. Picks stay hidden from everyone else until the slot starts, enforced in the database.
+- **Title race:** points each player can still reach, who can still win, who is out, and points the leader needs to clinch.
+- **Seasons:** Admin, Seasons. Finish the current season, add any new players, pick an even number of players and start the next season. Fixtures are generated (circle method) and clubs carry over. Finished seasons stay in the archive.
+- **All-time / Hall of fame:** titles, summed table, combined head-to-head, and each season's champion and award winners.
+
+## Updating an existing database
+
+`supabase/schema.sql` is the full install for an empty project. If your project already has the earlier version, apply only what is new (the Phase 2 and 3 block at the end of `schema.sql`, from "Phase 2: predictions stay hidden").
+
 ## Status
 
-Phase 1 is built (home, table, fixtures, submit, approvals, profiles, head-to-head, awards, admin). Not built yet: Phase 2 pages (Predictions screen, Title race; the database side of predictions exists) and Phase 3 (Seasons, all-time stats, Hall of fame).
+All three phases are built. Not built: the prize pool (deliberately kept off the site).
