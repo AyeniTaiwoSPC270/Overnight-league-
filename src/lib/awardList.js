@@ -19,3 +19,18 @@ export function awardRows(a) {
   ]
 }
 export { f1, f2 }
+
+/** Awards that have a winner, as share-card choices (core, banter, then per-slot and per-cycle winners, newest first). */
+export function awardChoices(a) {
+  const out = []
+  for (const r of awardRows(a)) {
+    if (r.name) out.push({ id: r.title, kicker: r.group === 'Banter' ? 'BANTER AWARD' : 'AWARD', title: r.title, name: r.name, detail: r.detail, what: r.what })
+  }
+  for (const r of [...a.playerOfRound].sort((x, y) => y.slot - x.slot)) {
+    out.push({ id: `por-${r.slot}`, kicker: `SLOT ${r.slot}`, title: 'Player of the Round', name: r.name, detail: `${f1(r.value)} rating · match ${r.matchNo}`, what: 'Best single-match rating of the slot' })
+  }
+  for (const r of [...a.playerOfCycle].sort((x, y) => y.cycle - x.cycle)) {
+    out.push({ id: `poc-${r.cycle}`, kicker: `CYCLE ${r.cycle}`, title: 'Player of the Cycle', name: r.name, detail: `${f2(r.value)} composite`, what: 'Best PPG plus goal difference in the cycle' })
+  }
+  return out
+}

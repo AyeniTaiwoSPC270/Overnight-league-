@@ -17,6 +17,7 @@ import TitleRace from './pages/TitleRace.jsx'
 import Seasons from './pages/Seasons.jsx'
 import AllTime from './pages/AllTime.jsx'
 import HallOfFame from './pages/HallOfFame.jsx'
+import Share from './pages/Share.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -37,6 +38,7 @@ createRoot(document.getElementById('root')).render(
             <Route path="seasons" element={<Seasons />} />
             <Route path="all-time" element={<AllTime />} />
             <Route path="hall-of-fame" element={<HallOfFame />} />
+            <Route path="share" element={<Share />} />
             <Route path="admin" element={<Admin />} />
           </Route>
         </Routes>

@@ -1,0 +1,140 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Download, Share2 } from 'lucide-react'
+import { useLeague } from '../lib/League.jsx'
+import { awardChoices } from '../lib/awardList.js'
+import { FORMATS, loadFonts, renderCard } from '../lib/cards.js'
+import { Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
+
+const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award']]
+
+export default function Share() {
+  const { data, table, finals, awards, nameOf, error } = useLeague()
+  const [params, setParams] = useSearchParams()
+  const [kind, setKind] = useState(params.get('card') || 'result')
+  const [format, setFormat] = useState('square')
+  const [matchId, setMatchId] = useState(params.get('match') || '')
+  const [slot, setSlot] = useState(params.get('slot') || '')
+  const [awardId, setAwardId] = useState(params.get('award') || '')
+  const [blob, setBlob] = useState(null)
+  const [msg, setMsg] = useState('')
+  const canvasRef = useRef(null)
+
+  const choices = useMemo(() => (awards ? awardChoices(awards) : []), [awards])
+  const latest = useMemo(() => (finals ? [...finals].sort((a, b) => (b.approvedAt || '').localeCompare(a.approvedAt || '') || b.no - a.no)[0] : null), [finals])
+  const nextSlot = data?.matches.find((m) => m.status !== 'final')?.slot
+
+  // Build the data for the chosen card, or null when there is nothing to show yet.
+  const card = useMemo(() => {
+    if (!data || !table) return null
+    const season = data.season.name
+    if (kind === 'result') {
+      const m = finals.find((x) => x.id === matchId) || latest
+      if (!m) return null
+      return { season, label: `Full time · Match ${m.no} · Slot ${m.slot}`, home: nameOf(m.home), away: nameOf(m.away), hg: m.hg, ag: m.ag, homeClub: m.homeClub, awayClub: m.awayClub }
+    }
+    if (kind === 'table') {
+      const last = Math.max(0, ...finals.map((m) => m.slot))
+      return { season, title: 'League table', sub: `After slot ${last} of ${data.slots.length} · ${finals.length} of ${data.matches.length} played`, rows: table }
+    }
+    if (kind === 'preview') {
+      const s = Number(slot) || nextSlot
+      if (!s) return null
+      const ms = data.matches.filter((m) => m.slot === s)
+      return { season, title: 'Next up', sub: `Slot ${s} · ${ms.length} matches`, matches: ms.map((m) => ({ no: m.no, home: nameOf(m.home), away: nameOf(m.away) })) }
+    }
+    const a = choices.find((c) => c.id === awardId) || choices[0]
+    return a ? { season, kicker: a.kicker, title: a.title, name: a.name, detail: a.detail, what: a.what } : null
+  }, [data, table, finals, latest, kind, matchId, slot, nextSlot, awardId, choices, nameOf])
+
+  useEffect(() => {
+    if (!card || !canvasRef.current) { setBlob(null); return }
+    let alive = true
+    loadFonts().then(() => {
+      if (!alive || !canvasRef.current) return
+      renderCard(canvasRef.current, kind, card, format)
+      canvasRef.current.toBlob((b) => alive && setBlob(b), 'image/png')
+    })
+    return () => { alive = false }
+  }, [card, kind, format])
+
+  if (!data || !table) return <Loading error={error} />
+
+  const fileName = `overnight-league-${kind}-${format}.png`
+  const download = () => {
+    if (!blob) return
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a'); a.href = url; a.download = fileName; a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  const share = async () => {
+    if (!blob) return
+    const file = new File([blob], fileName, { type: 'image/png' })
+    try {
+      // On phones this opens the share sheet (WhatsApp, Instagram...). Elsewhere we fall back to a download.
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Overnight League' }); setMsg('') }
+      else { download(); setMsg('Sharing is not available here, so the card was downloaded.') }
+    } catch (e) { if (e.name !== 'AbortError') setMsg('Could not share. Use Download instead.') }
+  }
+  const pick = (k) => { setKind(k); setParams({ card: k }) }
+  const slots = [...new Set(data.matches.map((m) => m.slot))]
+  const emptyText = { result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.' }[kind]
+
+  return (
+    <>
+      <PageTitle title="Share cards" sub="Download or send to WhatsApp" />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,420px)_1fr]">
+        <div className="space-y-4">
+          <Card title="Card">
+            <div className="grid grid-cols-2 gap-2 mb-4">
+              {KINDS.map(([k, t]) => (
+                <button key={k} onClick={() => pick(k)} className={`display h-11 rounded-[2px] tracking-[0.08em] ${kind === k ? 'bg-brand text-ink' : 'bg-raised text-ink-muted'}`}>{t}</button>
+              ))}
+            </div>
+            {kind === 'result' && (
+              <Field label="Match">
+                <select className={inputCls} value={matchId || latest?.id || ''} onChange={(e) => setMatchId(e.target.value)}>
+                  {[...finals].sort((a, b) => b.no - a.no).map((m) => <option key={m.id} value={m.id}>#{m.no} · {nameOf(m.home)} {m.hg}–{m.ag} {nameOf(m.away)}</option>)}
+                </select>
+              </Field>
+            )}
+            {kind === 'preview' && (
+              <Field label="Slot">
+                <select className={inputCls} value={slot || nextSlot || ''} onChange={(e) => setSlot(e.target.value)}>
+                  {slots.map((s) => <option key={s} value={s}>Slot {s}</option>)}
+                </select>
+              </Field>
+            )}
+            {kind === 'award' && choices.length > 0 && (
+              <Field label="Award">
+                <select className={inputCls} value={awardId || choices[0].id} onChange={(e) => setAwardId(e.target.value)}>
+                  {choices.map((c) => <option key={c.id} value={c.id}>{c.title}{c.kicker.startsWith('SLOT') || c.kicker.startsWith('CYCLE') ? ` · ${c.kicker.toLowerCase()}` : ''} · {c.name}</option>)}
+                </select>
+              </Field>
+            )}
+            <div className="mt-4">
+              <span className="label block mb-1">Size</span>
+              <div className="grid grid-cols-2 gap-2">
+                {Object.entries(FORMATS).map(([k, f]) => (
+                  <button key={k} onClick={() => setFormat(k)} className={`display h-11 rounded-[2px] tracking-[0.08em] ${format === k ? 'bg-brand text-ink' : 'bg-raised text-ink-muted'}`}>{k === 'square' ? 'Square' : 'Story'}</button>
+                ))}
+              </div>
+              <p className="text-ink-muted text-[13px] mt-1">{FORMATS[format].label}. Story fits WhatsApp and Instagram status.</p>
+            </div>
+          </Card>
+          <div className="flex flex-wrap gap-2">
+            <button className={`${btnPrimary} gap-2`} onClick={share} disabled={!blob}><Share2 size={20} strokeWidth={1.75} /> Share</button>
+            <button className={`${btnSecondary} gap-2`} onClick={download} disabled={!blob}><Download size={20} strokeWidth={1.75} /> Download PNG</button>
+          </div>
+          {msg && <p role="status" className="text-ink-muted">{msg}</p>}
+        </div>
+
+        <div>
+          {card ? (
+            <canvas ref={canvasRef} className="border border-line w-full" style={{ maxWidth: format === 'square' ? 560 : 340, aspectRatio: `${FORMATS[format].w} / ${FORMATS[format].h}` }} aria-label="Share card preview" />
+          ) : <Card><Empty>{emptyText}</Empty></Card>}
+        </div>
+      </div>
+    </>
+  )
+}

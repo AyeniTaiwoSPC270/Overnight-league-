@@ -253,3 +253,23 @@ describe('all-time and hall of fame', () => {
     expect(seasonChampion(P, [])).toBeNull()
   })
 })
+
+import { awardChoices } from './awardList.js'
+import { rowHeight } from './cards.js'
+
+describe('share card helpers', () => {
+  it('awardChoices lists only awards that have a winner, plus slot and cycle winners newest first', () => {
+    const ms = [m('a', 'b', 4, 0, 1, 1), m('c', 'a', 0, 2, 2, 1), m('a', 'd', 1, 0, 3, 1), m('b', 'a', 0, 3, 4, 1), m('a', 'c', 2, 0, 5, 2)]
+    const list = awardChoices(computeAwards(P, ms))
+    expect(list.find((x) => x.title === 'Golden Boot')).toMatchObject({ name: 'A', detail: '12 goals' })
+    expect(list.some((x) => x.title === 'Bottle Job')).toBe(false) // nobody dropped: not awarded
+    const rounds = list.filter((x) => x.title === 'Player of the Round').map((x) => x.kicker)
+    expect(rounds).toEqual(['SLOT 5', 'SLOT 4', 'SLOT 3', 'SLOT 2', 'SLOT 1'])
+    expect(awardChoices(computeAwards(P, []))).toEqual([])
+  })
+  it('rowHeight fills the space but is capped', () => {
+    expect(rowHeight(800, 8, 96)).toBe(96)
+    expect(rowHeight(400, 8, 96)).toBe(50)
+    expect(rowHeight(100, 0, 96)).toBe(96)
+  })
+})

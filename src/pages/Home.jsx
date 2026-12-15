@@ -24,7 +24,10 @@ export default function Home() {
         <Card className="lg:col-span-2" pad={false}
           title={latest ? `Latest result · Match ${latest.no} · Slot ${latest.slot}` : 'Latest result'} right="Full time">
           <div className="p-4 sm:p-6">
-            {latest ? <ScoreStrip home={nameOf(latest.home)} away={nameOf(latest.away)} hg={latest.hg} ag={latest.ag} /> : <Empty>No results yet.</Empty>}
+            {latest ? (<>
+              <ScoreStrip home={nameOf(latest.home)} away={nameOf(latest.away)} hg={latest.hg} ag={latest.ag} />
+              <p className="text-center mt-4"><Link to={`/share?card=result&match=${latest.id}`} className="text-brand-bright inline-flex items-center">Make a share card</Link></p>
+            </>) : <Empty>No results yet.</Empty>}
           </div>
         </Card>
         <Card title={nextSlot ? `Next up · Slot ${nextSlot}` : 'Season complete'}>
