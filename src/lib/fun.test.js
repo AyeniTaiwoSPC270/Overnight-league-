@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeRecap, computeRivalry, computeBadges, trashTalk } from './fun.js'
+import { computeRecap, computeRivalry, computeBadges, trashTalk, leagueSlides } from './fun.js'
 import { buildLogs, computeTable } from './stats.js'
 
 const P = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }]
@@ -43,5 +43,22 @@ describe('recap', () => {
   it('gives the loser a nemesis', () => {
     const b = recap.find((r) => r.id === 'b')
     expect(b.nemesis).toMatchObject({ name: 'A' })
+  })
+})
+
+describe('league recap slides', () => {
+  const slides = leagueSlides(P, M, 'Season X')
+  it('opens with the league and closes with a wrap', () => {
+    expect(slides[0].key).toBe('intro'); expect(slides[slides.length - 1].key).toBe('outro')
+  })
+  it('counts goals, finds the craziest match and crowns the champion', () => {
+    expect(slides.find((s) => s.key === 'goals').big).toBe('12') // 5+0 + 1+1 + 2+3
+    expect(slides.find((s) => s.key === 'crazy').big).toBe('5–0')
+    expect(slides.find((s) => s.key === 'champion').big).toBe('A')
+  })
+  it('gives the table slide a real card for sharing and every slide a unique key', () => {
+    const t = slides.find((s) => s.key === 'table')
+    expect(t.card.kind).toBe('table'); expect(t.extra.rows).toHaveLength(3)
+    expect(new Set(slides.map((s) => s.key)).size).toBe(slides.length)
   })
 })

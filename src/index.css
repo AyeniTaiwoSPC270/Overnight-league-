@@ -29,3 +29,32 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 /* Labels: Barlow Condensed, uppercase, letter-spaced */
 .label { font-family: var(--font-display); font-weight: 700; font-size: 12px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-ink-muted); }
 .display { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; }
+
+/* ---------------------------------------------------------------- Recap stories
+   Spotify-Wrapped style motion. Every animation is keyed to a slide that remounts, so it replays
+   on each slide. Delays are set inline (--d) so the pieces arrive one after another. */
+@keyframes rc-wipe { from { transform: translateX(0); } to { transform: translateX(-102%); } }
+@keyframes rc-kicker { from { opacity: 0; letter-spacing: 0.9em; } to { opacity: 1; letter-spacing: 0.25em; } }
+@keyframes rc-slam { 0% { opacity: 0; transform: scale(1.9) rotate(-3deg); filter: blur(14px); } 55% { opacity: 1; transform: scale(0.94) rotate(0.6deg); filter: blur(0); } 78% { transform: scale(1.04); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes rc-rise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes rc-pop { 0% { opacity: 0; transform: scale(0.2); } 70% { transform: scale(1.18); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes rc-slide-in { from { opacity: 0; transform: translateX(-44px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes rc-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes rc-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes rc-float { 0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); } 50% { transform: translate3d(var(--dx, 24px), var(--dy, -40px), 0) rotate(var(--rot, 40deg)); } }
+@keyframes rc-pulse { 0%, 100% { transform: scale(1); opacity: 0.05; } 50% { transform: scale(1.2); opacity: 0.11; } }
+@keyframes rc-confetti { 0% { transform: translate3d(0, -12vh, 0) rotate(0deg); opacity: 1; } 100% { transform: translate3d(var(--cx, 0px), 112vh, 0) rotate(var(--cr, 720deg)); opacity: 0.9; } }
+@keyframes rc-shine { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+.rc-wipe { animation: rc-wipe 0.55s cubic-bezier(0.7, 0, 0.2, 1) both; }
+.rc-kicker { animation: rc-kicker 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s both; }
+.rc-slam { animation: rc-slam 0.9s cubic-bezier(0.2, 0.9, 0.25, 1) var(--d, 0.4s) both; }
+.rc-rise { animation: rc-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d, 1.2s) both; }
+.rc-pop { animation: rc-pop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2) var(--d, 0s) both; }
+.rc-slide-in { animation: rc-slide-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d, 0s) both; }
+.rc-grow { transform-origin: left; animation: rc-grow 1s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d, 0.8s) both; }
+.rc-fill { transform-origin: left; animation: rc-fill var(--dur, 6s) linear both; }
+.rc-shape { position: absolute; border-radius: 9999px; pointer-events: none; animation: rc-float var(--t, 9s) ease-in-out var(--d, 0s) infinite; }
+.rc-glow { position: absolute; border-radius: 9999px; pointer-events: none; animation: rc-pulse 4s ease-in-out infinite; }
+.rc-confetti { position: absolute; top: 0; pointer-events: none; animation: rc-confetti var(--t, 4s) linear var(--d, 0s) infinite; }
+.rc-shine { background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%); background-size: 200% 100%; animation: rc-shine 3.2s ease-in-out 1.6s infinite; }
+.rc-paused * { animation-play-state: paused !important; }

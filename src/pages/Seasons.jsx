@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Play } from 'lucide-react'
 import { useLeague, useHistory } from '../lib/League.jsx'
 import { computeTable } from '../lib/stats.js'
-import { computeRecap } from '../lib/fun.js'
+import { computeRecap, leagueSlides, recapSlides } from '../lib/fun.js'
 import Recap from '../components/Recap.jsx'
 import { Badge, Card, Loading, PageTitle } from '../components/ui.jsx'
 
@@ -36,10 +36,11 @@ export default function Seasons() {
               )}
               {recaps && (
                 <div className="p-4 border-t border-line">
-                  <p className="label mb-2">Season recap{season.id === data.season.id && <> · <Link to="/share?card=champion" className="text-brand-bright normal-case tracking-normal font-sans">Champion card</Link></>}</p>
+                  <div className="mb-3"><button onClick={() => setOpen({ slides: leagueSlides(players, matches, season.name), title: 'League', seasonName: season.name })} className="display bg-brand text-ink rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center gap-1.5"><Play size={14} strokeWidth={1.75} /> League recap</button></div>
+                  <p className="label mb-2">Player recaps{season.id === data.season.id && <> · <Link to="/share?card=champion" className="text-brand-bright normal-case tracking-normal font-sans">Champion card</Link></>}</p>
                   <div className="flex flex-wrap gap-2">
                     {recaps.map((rec) => (
-                      <button key={rec.id} onClick={() => setOpen({ rec, seasonName: season.name })} className="display bg-raised border border-line rounded-[6px] h-10 px-3 tracking-[0.06em] inline-flex items-center gap-1.5 hover:bg-line">
+                      <button key={rec.id} onClick={() => setOpen({ slides: recapSlides(rec, season.name), title: rec.name, seasonName: season.name })} className="display bg-raised border border-line rounded-[6px] h-10 px-3 tracking-[0.06em] inline-flex items-center gap-1.5 hover:bg-line">
                         <Play size={14} strokeWidth={1.75} /> {rec.name}
                       </button>
                     ))}
@@ -50,7 +51,7 @@ export default function Seasons() {
           )
         })}
       </div>
-      {open && <Recap rec={open.rec} seasonName={open.seasonName} onClose={() => setOpen(null)} />}
+      {open && <Recap slides={open.slides} title={open.title} seasonName={open.seasonName} onClose={() => setOpen(null)} />}
       <p className="text-ink-muted text-[13px] mt-3">The admin finishes a season and starts the next one from Admin, then Seasons. Once a season is finished, tap a player under Season recap to play their story. A finished season stays here for good and counts toward All-time and the Hall of fame.</p>
     </>
   )

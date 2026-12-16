@@ -113,17 +113,85 @@ const ordinal = (n) => `${n}${[, 'st', 'nd', 'rd'][(n % 100 >> 3) ^ 1 && n % 10]
 export function recapSlides(rec, seasonName) {
   const r = rec.row
   const s = []
-  const add = (key, tone, kicker, big, sub) => s.push({ key, tone, kicker, big, sub })
-  add('intro', 'blue', seasonName, rec.name, 'Your season, in numbers')
-  add('record', 'lime', 'The record', `${r.w}-${r.d}-${r.l}`, `Won-drawn-lost · ${rec.champion ? 'Champion' : `Finished ${ordinal(r.pos)}`} · ${r.pts} points from ${r.mp} games`)
-  add('goals', 'dark', 'The goals', String(r.gf), `scored · ${r.ga} conceded · GD ${r.gd > 0 ? '+' : ''}${r.gd}`)
+  // `extra` is the animated detail drawn under the headline on screen. The shared PNG uses the text only.
+  const add = (key, tone, kicker, big, sub, more = {}) => s.push({ key, tone, kicker, big, sub, ...more })
+  add('intro', 'blue', seasonName, rec.name, 'Your season, in numbers', { extra: r.form.length ? { type: 'pills', form: r.form } : null })
+  add('record', 'lime', 'The record', `${r.w}-${r.d}-${r.l}`, `Won-drawn-lost · ${rec.champion ? 'Champion' : `Finished ${ordinal(r.pos)}`} · ${r.pts} points from ${r.mp} games`,
+    { extra: { type: 'bars', rows: [{ label: 'Won', value: r.w, max: r.mp }, { label: 'Drawn', value: r.d, max: r.mp }, { label: 'Lost', value: r.l, max: r.mp }] } })
+  add('goals', 'dark', 'The goals', String(r.gf), `scored · ${r.ga} conceded · GD ${r.gd > 0 ? '+' : ''}${r.gd}`,
+    { extra: { type: 'bars', rows: [{ label: 'Scored', value: r.gf, max: Math.max(r.gf, r.ga) }, { label: 'Conceded', value: r.ga, max: Math.max(r.gf, r.ga) }] } })
   if (rec.bestWin) add('best', 'lime', 'Best moment', `${rec.bestWin.gf}–${rec.bestWin.ga}`, `Biggest win, against ${rec.bestWin.opp}`)
   if (rec.worstLoss) add('worst', 'red', 'Roughest night', `${rec.worstLoss.gf}–${rec.worstLoss.ga}`, `Heaviest defeat, to ${rec.worstLoss.opp}`)
   else if (r.mp) add('worst', 'red', 'Roughest night', 'None', 'You never lost a game')
   if (rec.victim || rec.nemesis) add('rivals', 'blue', 'Rivals', rec.victim ? rec.victim.name : rec.nemesis.name,
     rec.victim ? `Your favourite victim (+${rec.victim.gd} goals)${rec.nemesis ? ` · Nemesis: ${rec.nemesis.name}` : ''}` : `Your nemesis (${rec.nemesis.gd} goals)`)
-  if (rec.awards.length) add('awards', 'lime', 'Trophy cabinet', String(rec.awards.length), rec.awards.slice(0, 3).map((a) => a.title).join(' · ') + (rec.awards.length > 3 ? ' · …' : ''))
+  if (rec.awards.length) add('awards', 'lime', 'Trophy cabinet', String(rec.awards.length), rec.awards.slice(0, 3).map((a) => a.title).join(' · ') + (rec.awards.length > 3 ? ' · …' : ''),
+    { confetti: true, hideSub: true, extra: { type: 'list', items: rec.awards.slice(0, 4).map((a) => a.title) } })
   if (rec.predictions.played) add('predictions', 'dark', 'Predictions', `${rec.predictions.points} pts`, `${rec.predictions.exact} exact scores · ${rec.predictions.correct} right results`)
-  add('persona', 'blue', 'You were', rec.persona.title, rec.persona.blurb)
+  add('persona', 'blue', 'You were', rec.persona.title, rec.persona.blurb,
+    { confetti: rec.champion, extra: rec.badges.length ? { type: 'list', items: rec.badges.slice(0, 3).map((b) => b.label) } : null })
+  return s
+}
+
+/**
+ * The league's own recap: totals, the champion, the final table, cycles, rounds and every award.
+ * Same slide shape as recapSlides, plus `card` where the shared PNG should be a real card (the table).
+ */
+export function leagueSlides(players, matches, seasonName) {
+  const table = computeTable(players, matches)
+  const aw = computeAwards(players, matches)
+  const champ = table[0]
+  const s = []
+  const add = (key, tone, kicker, big, sub, more = {}) => s.push({ key, tone, kicker, big, sub, ...more })
+  const goals = sum(matches.map((m) => m.hg + m.ag))
+  const crazy = [...matches].sort((a, b) => (b.hg + b.ag) - (a.hg + a.ag) || a.no - b.no)[0]
+  const name = new Map(players.map((p) => [p.id, p.name]))
+  const draws = matches.filter((m) => m.hg === m.ag).length
+  const sheets = matches.filter((m) => m.hg === 0).length + matches.filter((m) => m.ag === 0).length
+  const tight = matches.filter((m) => Math.abs(m.hg - m.ag) === 1).length
+  add('intro', 'blue', seasonName, 'The league', 'The whole season, in numbers')
+  add('goals', 'lime', 'Goals', String(goals), `in ${matches.length} matches · ${(goals / matches.length).toFixed(2)} a game`,
+    { extra: { type: 'bars', rows: [{ label: 'Home goals', value: sum(matches.map((m) => m.hg)), max: goals }, { label: 'Away goals', value: sum(matches.map((m) => m.ag)), max: goals }] } })
+  if (crazy) add('crazy', 'dark', 'Craziest match', `${crazy.hg}–${crazy.ag}`, `${name.get(crazy.home)} v ${name.get(crazy.away)} · ${crazy.hg + crazy.ag} goals`)
+  if (aw.biggestBlowout) {
+    const b = aw.biggestBlowout
+    const m = matches.find((x) => x.no === b.matchNo)
+    add('blowout', 'red', 'Biggest hammering', `${b.hg}–${b.ag}`, `${name.get(m.hg > m.ag ? m.home : m.away)} over ${name.get(m.hg > m.ag ? m.away : m.home)}`)
+  }
+  add('numbers', 'dark', 'Also this season', String(draws), `draws · ${sheets} clean sheets · ${tight} one-goal games`,
+    { extra: { type: 'bars', rows: [{ label: 'Draws', value: draws, max: matches.length }, { label: 'One-goal games', value: tight, max: matches.length }, { label: 'Clean sheets', value: sheets, max: matches.length }] } })
+  if (champ && champ.mp) {
+    const gap = champ.pts - (table[1]?.pts ?? 0)
+    add('champion', 'lime', 'Champions', champ.name, `${champ.pts} points · ${champ.w}-${champ.d}-${champ.l}${gap > 0 ? ` · ${gap} clear` : ''}`, { confetti: true })
+    add('table', 'blue', 'Final table', champ.name, '', {
+      extra: { type: 'table', rows: table.map((r) => ({ pos: r.pos, name: r.name, pts: r.pts, gd: r.gd })) },
+      card: { kind: 'table', data: { season: seasonName, title: 'Final table', sub: `${matches.length} of ${matches.length} played`, rows: table } },
+    })
+  }
+  if (aw.playerOfCycle.length) {
+    const wins = new Map()
+    for (const c of aw.playerOfCycle) wins.set(c.name, [...(wins.get(c.name) || []), c.cycle])
+    const [top, cycles] = [...wins.entries()].sort((a, b) => b[1].length - a[1].length)[0]
+    add('cycles', 'lime', 'Cycle kings', top, `won ${cycles.length === 1 ? 'Cycle' : 'Cycles'} ${cycles.join(' and ')}`,
+      { extra: { type: 'list', items: aw.playerOfCycle.map((c) => `Cycle ${c.cycle}: ${c.name}`) } })
+  }
+  if (aw.playerOfRound.length) {
+    const t = new Map()
+    for (const r of aw.playerOfRound) t.set(r.name, (t.get(r.name) || 0) + 1)
+    const rows = [...t.entries()].sort((a, b) => b[1] - a[1])
+    add('rounds', 'blue', 'Player of the Round', rows[0][0], `won ${rows[0][1]} of ${aw.playerOfRound.length} rounds`,
+      { extra: { type: 'bars', rows: rows.slice(0, 5).map(([label, value]) => ({ label, value, max: rows[0][1] })) } })
+  }
+  const parade = [
+    ['Golden Boot', aw.goldenBoot, (a) => `${a.value} goals`],
+    ['Golden Glove', aw.goldenGlove, (a) => `${a.value.toFixed(2)} conceded a game`],
+    ['Player of the Tournament', aw.playerOfTournament, () => 'Best overall'],
+    ['Most Improved', aw.mostImproved, () => 'Biggest rise from first half to second'],
+    ['Clean Sheet King', aw.cleanSheetKing, (a) => `${a.value} clean sheets`],
+    ['Giant Killer', aw.giantKiller, (a) => `${a.value} wins over the top four`],
+  ]
+  const tones = ['dark', 'blue', 'lime', 'red']
+  parade.forEach(([title, a, detail], i) => { if (a) add(`award-${i}`, tones[i % tones.length], title, a.name, detail(a), { confetti: true }) })
+  add('outro', 'blue', "That's a wrap", 'See you next season', `Thanks for playing ${seasonName}`)
   return s
 }
