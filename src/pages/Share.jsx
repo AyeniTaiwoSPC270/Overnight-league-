@@ -76,7 +76,7 @@ export default function Share() {
     if (kind === 'champion') {
       const c = table[0]
       if (data.season.status !== 'finished' || !c?.mp) return null
-      return { season, name: c.name, line: `${c.pts} POINTS · GD ${c.gd > 0 ? '+' : ''}${c.gd}`, sub: `${c.w} wins, ${c.d} draws, ${c.l} defeats from ${c.mp} games` }
+      return { season, name: c.name, line: `${c.pts} POINTS · GD ${c.gd > 0 ? '+' : ''}${c.gd}`, sub: `${c.w} ${c.w === 1 ? 'win' : 'wins'}, ${c.d} ${c.d === 1 ? 'draw' : 'draws'}, ${c.l} ${c.l === 1 ? 'defeat' : 'defeats'} from ${c.mp} games` }
     }
     const a = choices.find((c) => c.id === awardId) || choices[0]
     return a ? { season, kicker: a.kicker, title: a.title, name: a.name, detail: a.detail, what: a.what } : null
