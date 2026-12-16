@@ -1,11 +1,13 @@
 import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, Loading, PageTitle } from '../components/ui.jsx'
+import OddsChips from '../components/OddsChips.jsx'
 
 /** One match row. Used here and for "Next up" on Home. */
-export function MatchRow({ m, nameOf, pending }) {
+export function MatchRow({ m, nameOf, pending, odds }) {
   const final = m.status === 'final'
   return (
-    <div className="grid grid-cols-[2rem_1fr_auto_1fr_auto] items-center gap-2 py-2 border-t border-line first:border-t-0">
+    <div className="border-t border-line first:border-t-0">
+    <div className="grid grid-cols-[2rem_1fr_auto_1fr_auto] items-center gap-2 py-2">
       <span className="label">#{m.no}</span>
       <span className="text-right truncate font-semibold">{nameOf(m.home)}</span>
       <span className={`display text-[20px] px-2 min-w-[3.5rem] text-center ${final ? 'text-lime' : 'text-ink-muted'}`}>
@@ -14,11 +16,13 @@ export function MatchRow({ m, nameOf, pending }) {
       <span className="truncate font-semibold">{nameOf(m.away)}</span>
       <span className="text-right">{final ? <Badge kind="ft">FT</Badge> : pending ? <Badge kind="pending">Pending</Badge> : null}</span>
     </div>
+    <OddsChips m={m} o={odds} />
+    </div>
   )
 }
 
 export default function Fixtures() {
-  const { data, nameOf, pendingByMatch, error } = useLeague()
+  const { data, nameOf, pendingByMatch, oddsFor, error } = useLeague()
   if (!data || !nameOf) return <Loading error={error} />
   const slots = [...new Set(data.matches.map((m) => m.slot))]
   return (
@@ -29,7 +33,7 @@ export default function Fixtures() {
           const ms = data.matches.filter((m) => m.slot === slot)
           return (
             <Card key={slot} title={`Slot ${slot}`} right={`Round ${ms[0].round} · Cycle ${ms[0].cycle}`}>
-              {ms.map((m) => <MatchRow key={m.id} m={m} nameOf={nameOf} pending={pendingByMatch.has(m.id)} />)}
+              {ms.map((m) => <MatchRow key={m.id} m={m} nameOf={nameOf} pending={pendingByMatch.has(m.id)} odds={oddsFor.get(m.id)} />)}
             </Card>
           )
         })}

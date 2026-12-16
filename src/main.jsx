@@ -18,6 +18,7 @@ import Seasons from './pages/Seasons.jsx'
 import AllTime from './pages/AllTime.jsx'
 import HallOfFame from './pages/HallOfFame.jsx'
 import Share from './pages/Share.jsx'
+import Bets from './pages/Bets.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -34,6 +35,7 @@ createRoot(document.getElementById('root')).render(
             <Route path="h2h" element={<H2H />} />
             <Route path="awards" element={<Awards />} />
             <Route path="predictions" element={<Predictions />} />
+            <Route path="bets" element={<Bets />} />
             <Route path="title-race" element={<TitleRace />} />
             <Route path="seasons" element={<Seasons />} />
             <Route path="all-time" element={<AllTime />} />

@@ -8,11 +8,16 @@
 //     submissions: [{id,matchId,hg,ag,homeClub,awayClub,by,createdAt}]   (pending only)
 //     slots: [{slot,startedAt}],
 //     predictions: [{id,matchId,playerId,hg,ag,points}]   (only those already visible: slot started or match final)
+//     titlePicks, odds: [{matchId,home,draw,away,line,over,under}] (published by the admin),
+//     slips: [{id,playerId,stake,totalOdds,placedAt,legs:[{matchId,market,pick,odds,line}]}] (fake-coin bets)
 //     seasons: [{id,name,status}], config: {predictOwnMatch} }
 // home/away are PLAYER ids. Every action throws Error(message) on failure.
 
 import { createClient } from '@supabase/supabase-js'
 import { season2Fixtures, generateFixtures } from './fixtures.js'
+import { checkSlip, combinedOdds, wallet } from './bets.js'
+
+const byId_ = (ms) => new Map(ms.map((m) => [m.id, m]))
 
 const URL = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -37,7 +42,7 @@ function makeSupabaseStore() {
       // The live season if there is one, else the latest (for example right after finishing a season).
       const season = seasons.find((x) => x.status === 'live') ?? seasons[0]
       if (!season) throw new Error('No season found. Did you run seed.sql?')
-      const [entries, matches, subs, slots, preds, cfg, everyone, picks] = await Promise.all([
+      const [entries, matches, subs, slots, preds, cfg, everyone, picks, oddsRows, slipRows] = await Promise.all([
         sb.from('entries').select('id,clubs,player:players(id,name)').eq('season_id', season.id).then(must),
         sb.from('matches').select('*').eq('season_id', season.id).order('match_no').then(must),
         sb.from('submissions').select('*, match:matches!inner(season_id)').eq('match.season_id', season.id).eq('status', 'pending').then(must),
@@ -46,6 +51,8 @@ function makeSupabaseStore() {
         sb.from('app_config').select('key,value').then(must),
         sb.from('players').select('id,name').eq('is_admin', false).order('name').then(must),
         sb.from('title_picks').select('player_id,pick_id').eq('season_id', season.id).then(must),
+        sb.from('match_odds').select('match_id,home,draw,away,line,over,under,match:matches!inner(season_id)').eq('match.season_id', season.id).then(must),
+        sb.from('bet_slips').select('id,player_id,stake,total_odds,placed_at,legs:bet_legs(match_id,market,pick,odds,line)').eq('season_id', season.id).order('placed_at').then(must),
       ])
       const byEntry = new Map(entries.map((e) => [e.id, e.player.id]))
       return {
@@ -63,6 +70,9 @@ function makeSupabaseStore() {
         slots: slots.map((s) => ({ slot: s.slot_no, startedAt: s.started_at })),
         predictions: preds.map((x) => ({ id: x.id, matchId: x.match_id, playerId: x.player_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
         titlePicks: picks.map((x) => ({ playerId: x.player_id, pickId: x.pick_id })),
+        odds: oddsRows.map((o) => ({ matchId: o.match_id, home: Number(o.home), draw: Number(o.draw), away: Number(o.away), line: Number(o.line), over: Number(o.over), under: Number(o.under) })),
+        slips: slipRows.map((x) => ({ id: x.id, playerId: x.player_id, stake: x.stake, totalOdds: Number(x.total_odds), placedAt: x.placed_at,
+          legs: x.legs.map((l) => ({ matchId: l.match_id, market: l.market, pick: l.pick, odds: Number(l.odds), line: l.line == null ? null : Number(l.line) })) })),
         allPlayers: everyone, seasons, config: { predictOwnMatch: (cfg.find((c) => c.key === 'predict_own_match')?.value ?? 'true') === 'true' },
       }
     },
@@ -89,7 +99,7 @@ function makeSupabaseStore() {
     // Live updates: any change to results, submissions or slots triggers a reload.
     subscribe(onChange) {
       const ch = sb.channel('league')
-      for (const table of ['matches', 'submissions', 'slots', 'predictions', 'title_picks']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
+      for (const table of ['matches', 'submissions', 'slots', 'predictions', 'title_picks', 'match_odds', 'bet_slips', 'bet_legs']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
       ch.subscribe()
       return () => sb.removeChannel(ch)
     },
@@ -105,6 +115,9 @@ function makeSupabaseStore() {
     setClubs: (entryId, clubs, pin) => rpc('set_clubs', { p_entry: entryId, p_clubs: clubs, p_admin_pin: pin }),
     setSlotStarted: (seasonId, slot, started, pin) => rpc('set_slot_started', { p_season: seasonId, p_slot: slot, p_started: started, p_admin_pin: pin }),
     setTitlePick: (a) => rpc('set_title_pick', { p_season: a.seasonId, p_player: a.playerId, p_pin: a.pin, p_pick: a.pickId }),
+    // The admin's page works the odds out (src/lib/odds.js) and sends them; players' bets are priced from what is stored.
+    publishOdds: (seasonId, odds, pin) => rpc('publish_odds', { p_season: seasonId, p_admin_pin: pin, p_odds: odds }),
+    placeBet: (a) => rpc('place_bet', { p_season: a.seasonId, p_player: a.playerId, p_pin: a.pin, p_stake: a.stake, p_legs: a.legs }),
     submitPrediction: (a) => rpc('submit_prediction', { p_match: a.matchId, p_player: a.playerId, p_pin: a.pin, p_hg: a.hg, p_ag: a.ag }),
     // Reading your own picks needs your PIN, because other people's picks stay hidden until the slot starts.
     async myPredictions(playerId, pin) { return (await rpc('my_predictions', { p_player: playerId, p_pin: pin })).predictions },
@@ -152,7 +165,7 @@ function makeDemoStore() {
       season: { id: 'demo', name: 'Season 2', status: 'live' }, players, matches,
       submissions: [{ id: 's1', matchId: 'm25', hg: 2, ag: 1, homeClub: 'Club 1A', awayClub: 'Club 5B', by: 'p1', createdAt: new Date().toISOString() }],
       slots: Array.from({ length: 14 }, (_, i) => ({ slot: i + 1, startedAt: i < 6 ? new Date(2026, 11, i + 1).toISOString() : null })),
-      predictions: [], titlePicks: [], myPicks: [], archive: [], extras: [], config: { predictOwnMatch: true },
+      predictions: [], titlePicks: [], odds: [], slips: [], myPicks: [], archive: [], extras: [], config: { predictOwnMatch: true },
       seasons: [{ id: 'demo', name: 'Season 2', status: 'live' }],
     }
   }
@@ -185,6 +198,37 @@ function makeDemoStore() {
       const done = (ps, ms) => ms.filter((m) => m.status === 'final').map((m) => ({ id: m.id, no: m.no, slot: m.slot, cycle: m.cycle, home: m.home, away: m.away, hg: m.hg, ag: m.ag }))
       return [...state.archive, { season: state.season, players: state.players, matches: state.matches }]
         .map((x) => ({ season: x.season, players: x.players.map((p) => ({ id: p.id, name: p.name })), matches: done(x.players, x.matches), predictions: (x.predictions || state.predictions || []).filter((q) => x.matches.some((m) => m.id === q.matchId)) }))
+    },
+    async publishOdds(_seasonId, odds, pin) {
+      adminOk(pin)
+      let n = 0
+      for (const o of odds) {
+        const m = match(o.match)
+        if (!m || m.status === 'final' || state.slots.find((x) => x.slot === m.slot)?.startedAt) continue
+        state.odds = (state.odds || []).filter((x) => x.matchId !== m.id)
+        state.odds.push({ matchId: m.id, home: o.home, draw: o.draw, away: o.away, line: o.line, over: o.over, under: o.under }); n++
+      }
+      save(); return { ok: true, published: n }
+    },
+    // Same checks as place_bet in supabase/schema.sql. Coins are worked out by the shared rules in bets.js.
+    async placeBet(a) {
+      if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      if (state.season.status !== 'live') throw new Error('This season is finished.')
+      const byId = new Map(state.matches.map((m) => [m.id, m]))
+      const legs = a.legs.map((l) => {
+        const m = byId.get(l.match), o = (state.odds || []).find((x) => x.matchId === l.match)
+        if (!m) throw new Error('Game not found.')
+        if (m.status === 'final') throw new Error(`Match ${m.no} is already played.`)
+        if (state.slots.find((x) => x.slot === m.slot)?.startedAt) throw new Error(`Betting is closed for slot ${m.slot}.`)
+        if (!o) throw new Error(`No odds yet for match ${m.no}.`)
+        const odds = l.market === 'result' ? { H: o.home, D: o.draw, A: o.away }[l.pick] : { O: o.over, U: o.under }[l.pick]
+        if (!odds) throw new Error('Unknown pick.')
+        return { matchId: l.match, market: l.market, pick: l.pick, odds, line: l.market === 'total' ? o.line : null }
+      })
+      const err = checkSlip({ legs, stake: a.stake, free: wallet(state.slips || [], a.playerId, byId_(state.matches)).free })
+      if (err) throw new Error(err)
+      state.slips = [...(state.slips || []), { id: `b${Date.now()}`, playerId: a.playerId, stake: a.stake, totalOdds: Math.max(1.01, combinedOdds(legs)), placedAt: new Date().toISOString(), legs }]
+      save(); return { ok: true }
     },
     async setTitlePick(a) {
       if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
@@ -260,7 +304,7 @@ function makeDemoStore() {
       state.players = chosen
       state.matches = generateFixtures(chosen.length).map((f) => ({ id: `${id}m${f.matchNo}`, no: f.matchNo, slot: f.slot, round: f.round, cycle: f.cycle, home: chosen[f.home - 1].id, away: chosen[f.away - 1].id, homeEntry: chosen[f.home - 1].entryId, awayEntry: chosen[f.away - 1].entryId, hg: null, ag: null, homeClub: null, awayClub: null, status: 'scheduled', approvedAt: null }))
       state.slots = Array.from({ length: Math.max(...state.matches.map((m) => m.slot)) }, (_, i) => ({ slot: i + 1, startedAt: null }))
-      state.submissions = []; state.predictions = []; state.titlePicks = []
+      state.submissions = []; state.predictions = []; state.titlePicks = []; state.odds = []; state.slips = []
       save(); return { ok: true, id }
     },
     subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb) },

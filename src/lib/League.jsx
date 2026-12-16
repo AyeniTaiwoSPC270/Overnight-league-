@@ -1,6 +1,8 @@
 // One place that loads the season, keeps it fresh and derives the numbers every page needs.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { store, isDemo } from './data.js'
+import { computeOdds } from './odds.js'
+import { betBoard } from './bets.js'
 import { computeTable, computeAwards, computeRatings, computeH2H, computeTitleRace, predictionLeaderboard } from './stats.js'
 
 const Ctx = createContext(null)
@@ -36,6 +38,15 @@ export function LeagueProvider({ children }) {
       h2h: computeH2H(players, finals),
       titleRace: computeTitleRace(table, data.matches),
       predictionBoard: predictionLeaderboard(players, data.predictions),
+      // Odds for every game (played games show the price they had on the day) and the fake-coin leaderboard.
+      oddsFor: (() => {
+        const o = computeOdds(players, data.matches)
+        // An unplayed game shows the price the admin published, because that is the one a bet is placed at.
+        for (const x of data.odds || []) if (data.matches.find((m) => m.id === x.matchId)?.status !== 'final') o.set(x.matchId, x)
+        return o
+      })(),
+      matchById: new Map(data.matches.map((m) => [m.id, m])),
+      betBoard: betBoard(players, data.slips || [], new Map(data.matches.map((m) => [m.id, m]))),
       nameOf: (id) => players.find((p) => p.id === id)?.name ?? '?',
       pendingByMatch: new Map(data.submissions.map((s) => [s.matchId, s])),
     }
@@ -52,7 +63,7 @@ export function LeagueProvider({ children }) {
       submitScore: act(store.submitScore), approve: act(store.approve), editApprove: act(store.editApprove),
       reject: act(store.reject), setResult: act(store.setResult), clearResult: act(store.clearResult),
       resetPin: act(store.resetPin), renamePlayer: act(store.renamePlayer), setClubs: act(store.setClubs),
-      setSlotStarted: act(store.setSlotStarted), submitPrediction: act(store.submitPrediction), setTitlePick: act(store.setTitlePick),
+      setSlotStarted: act(store.setSlotStarted), submitPrediction: act(store.submitPrediction), setTitlePick: act(store.setTitlePick), placeBet: act(store.placeBet), publishOdds: act(store.publishOdds),
       addPlayer: act(store.addPlayer), addSlot: act(store.addSlot), addCycle: act(store.addCycle), removeSlot: act(store.removeSlot), finishSeason: act(store.finishSeason), createSeason: act(store.createSeason),
       myPredictions: store.myPredictions, adminPredictions: store.adminPredictions,
     },
