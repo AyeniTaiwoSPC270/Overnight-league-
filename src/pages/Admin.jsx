@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
@@ -264,6 +265,8 @@ function FixturesAdmin() {
 
 // Finish the current season and start the next one. The fixtures are generated in the browser
 // (src/lib/fixtures.js) and the database checks they form a full home-and-away schedule.
+const btnDanger = 'display bg-live text-ink rounded-[6px] h-12 px-5 tracking-[0.08em] text-[16px] inline-flex items-center justify-center disabled:opacity-50'
+
 function SeasonsAdmin() {
   const { data, adminPin, actions, finals } = useLeague()
   const { err, busy, run } = useRun()
@@ -271,6 +274,7 @@ function SeasonsAdmin() {
   const [picked, setPicked] = useState(() => new Set(data.players.map((p) => p.id)))
   const [newName, setNewName] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [finishAsk, setFinishAsk] = useState(false)
   const [done, setDone] = useState('')
   const everyone = data.allPlayers
   const n = picked.size
@@ -283,10 +287,31 @@ function SeasonsAdmin() {
         <p className="mb-3">{finals.length} of {data.matches.length} played{left ? `, ${left} left` : ''}.</p>
         {data.season.status === 'live' ? (
           <>
-            <button className={btnSecondary} disabled={busy} onClick={() => run(async () => { await actions.finishSeason(data.season.id, adminPin); setDone('Season finished and archived.') })}>Finish season</button>
-            <p className="text-ink-muted text-[13px] mt-2">Finishing archives it and awards the title. Starting a new season also finishes this one.</p>
+            {finishAsk ? (
+              <div className="border-2 border-live rounded-[6px] p-4 space-y-3">
+                <p className="font-semibold">Finish {data.season.name} for good?</p>
+                {left > 0 && <p className="text-live">{left} match{left === 1 ? '' : 'es'} {left === 1 ? 'has' : 'have'} not been played and will stay unplayed.</p>}
+                {data.submissions.length > 0 && <p className="text-live">{data.submissions.length} submitted score{data.submissions.length === 1 ? ' is' : 's are'} still waiting for approval. Approve or reject {data.submissions.length === 1 ? 'it' : 'them'} first.</p>}
+                <p className="text-ink-muted text-[13px]">The champion is crowned from the table as it stands. Predictions and title picks close, and the Champion card and every player's recap unlock. The site cannot reopen a finished season.</p>
+                <div className="flex flex-wrap gap-2">
+                  <button className={btnDanger} disabled={busy}
+                    onClick={() => run(async () => { await actions.finishSeason(data.season.id, adminPin); setFinishAsk(false); setDone('Season finished. The Champion card and player recaps are ready.') })}>Yes, finish the season</button>
+                  <button className={btnSecondary} onClick={() => setFinishAsk(false)}>Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <button className={btnDanger} onClick={() => setFinishAsk(true)}>Finish season</button>
+                <p className="text-ink-muted text-[13px] mt-2">The last step. It archives the season, crowns the champion and unlocks recaps. Starting a new season also finishes this one.</p>
+              </>
+            )}
           </>
-        ) : <p className="text-ink-muted">This season is finished.</p>}
+        ) : (
+          <div className="space-y-1">
+            <p className="text-ink-muted">This season is finished.</p>
+            <p><Link to="/share?card=champion" className="text-brand-bright">Make the Champion card</Link> · <Link to="/seasons" className="text-brand-bright">Open the season recaps</Link></p>
+          </div>
+        )}
         {done && <p className="text-lime mt-2">{done}</p>}
         <div className="mt-4"><Err err={err} /></div>
       </Card>
