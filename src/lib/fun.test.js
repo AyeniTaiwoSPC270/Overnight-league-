@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeRecap, computeRivalry, computeBadges, trashTalk, leagueSlides } from './fun.js'
+import { computeRecap, computeRivalry, computeBadges, trashTalk, leagueSlides, computeProgress } from './fun.js'
 import { buildLogs, computeTable } from './stats.js'
 
 const P = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }]
@@ -60,5 +60,33 @@ describe('league recap slides', () => {
     const t = slides.find((s) => s.key === 'table')
     expect(t.card.kind).toBe('table'); expect(t.extra.rows).toHaveLength(3)
     expect(new Set(slides.map((s) => s.key)).size).toBe(slides.length)
+  })
+})
+
+describe('title race progress', () => {
+  // Three players, A runs away with it: after the last slot B can reach at most 4 points to A's 6.
+  const PL = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }]
+  const MS = [
+    { id: '1', no: 1, slot: 1, cycle: 1, home: 'b', away: 'c', hg: 2, ag: 0 },
+    { id: '2', no: 2, slot: 2, cycle: 1, home: 'a', away: 'b', hg: 3, ag: 0 },
+    { id: '3', no: 3, slot: 3, cycle: 1, home: 'a', away: 'c', hg: 3, ag: 0 },
+    { id: '4', no: 4, slot: 4, cycle: 1, home: 'c', away: 'b', hg: 1, ag: 1 },
+  ]
+  const pr = computeProgress(PL, MS)
+  it('has a frame per slot with positions and points', () => {
+    expect(pr.frames).toHaveLength(4)
+    expect(pr.frames[0].rows.find((r) => r.id === 'b')).toMatchObject({ pos: 1, pts: 3 })
+    expect(pr.frames[3].rows.find((r) => r.id === 'a')).toMatchObject({ pos: 1, pts: 6 })
+  })
+  it('calls out a lead change when A overtakes B', () => {
+    expect(pr.leadChanges).toBeGreaterThan(0)
+    expect(pr.frames.flatMap((f) => f.events.map((e) => e.type))).toContain('lead')
+  })
+  it('records when the title is clinched, once', () => {
+    expect(pr.clinchId).toBe('a')
+    expect(pr.frames.flatMap((f) => f.events).filter((e) => e.type === 'clinch')).toHaveLength(1)
+  })
+  it('gives nothing to animate for a single slot', () => {
+    expect(computeProgress(PL, MS.slice(0, 1)).frames).toEqual([])
   })
 })

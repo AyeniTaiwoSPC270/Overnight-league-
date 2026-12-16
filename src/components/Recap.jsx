@@ -65,11 +65,108 @@ function Confetti({ seed }) {
   )
 }
 
+
+const LIME = '#B8F33A'
+const STEP = 700 // ms per slot in the race: ~15 seconds for a 21-slot season
+
+// The title race. One frame per slot; rows keep their DOM node and only move, so the browser animates the overtakes.
+// The clock stops while paused (hold the screen), the same moment the CSS animations stop.
+function Race({ extra, paused }) {
+  const { frames, highlight } = extra
+  const [t, setT] = useState(0)
+  const stopped = useRef(paused)
+  stopped.current = paused
+  useEffect(() => {
+    const id = setInterval(() => { if (!stopped.current) setT((x) => x + 80) }, 80)
+    return () => clearInterval(id)
+  }, [])
+  const fi = Math.min(frames.length - 1, Math.max(0, Math.floor((t - 500) / STEP)))
+  const frame = frames[fi]
+  const maxPts = Math.max(1, ...frames[frames.length - 1].rows.map((r) => r.pts))
+  const ROW = 46
+  const rows = [...frame.rows].sort((a, b) => (a.id < b.id ? -1 : 1))
+  return (
+    <div className="w-full max-w-sm mt-3">
+      <div className="flex items-end justify-between mb-2">
+        <span className="display text-[20px] tracking-[0.2em] opacity-80">SLOT</span>
+        <span className="display text-[64px] leading-[56px] tabular-nums">{frame.slot}<span className="text-[24px] opacity-60"> / {frames[frames.length - 1].slot}</span></span>
+      </div>
+      <div className="relative" style={{ height: rows.length * ROW }}>
+        {rows.map((r) => {
+          const lead = highlight ? r.id === highlight : r.pos === 1
+          return (
+            <div key={r.id} className="absolute left-0 right-0 flex items-center gap-2 px-2" style={{ height: ROW - 6, transform: `translateY(${(r.pos - 1) * ROW}px)`, transition: 'transform 0.6s cubic-bezier(0.3, 0.8, 0.3, 1)' }}>
+              <span className="display w-5 text-[18px] text-left tabular-nums">{r.pos}</span>
+              <span className={`display w-[88px] text-left text-[20px] tracking-[0.05em] uppercase truncate ${lead ? 'text-lime' : ''}`}>{r.name}</span>
+              <span className="flex-1 h-5 rounded-[3px] bg-white/10 overflow-hidden"><span className={`block h-full rounded-[3px] ${lead ? 'bg-lime' : 'bg-white/65'}`} style={{ width: `${Math.max(1.5, (r.pts / maxPts) * 100)}%`, transition: 'width 0.6s cubic-bezier(0.3, 0.8, 0.3, 1)' }} /></span>
+              <span className="display w-8 text-right text-[22px] tabular-nums">{r.pts}</span>
+            </div>
+          )
+        })}
+      </div>
+      <div className="h-14 mt-2 flex flex-col items-center justify-center gap-1" aria-live="polite">
+        {frame.events.map((e) => <p key={`${fi}-${e.type}`} className={`rc-pop display text-[20px] tracking-[0.08em] uppercase px-3 py-0.5 rounded-[3px] ${e.type === 'clinch' ? 'bg-lime text-bg' : 'bg-white/15'}`}>{e.text}</p>)}
+      </div>
+    </div>
+  )
+}
+
+// Line chart of points after every slot; the lines draw themselves left to right (stroke-dashoffset), then the names appear.
+function Lines({ extra }) {
+  const { frames, champion, highlight } = extra
+  const W = 330, H = 230, PADR = 64, PADL = 6
+  const maxPts = Math.max(1, ...frames[frames.length - 1].rows.map((r) => r.pts))
+  const x = (i) => PADL + (i / (frames.length - 1)) * (W - PADL - PADR)
+  const y = (v) => H - 14 - (v / maxPts) * (H - 30)
+  const ids = frames[0].rows.map((r) => r.id)
+  const line = (id) => frames.map((f, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(f.rows.find((r) => r.id === id).pts).toFixed(1)}`).join(' ')
+  const last = frames[frames.length - 1].rows
+  // Nudge end labels apart so neighbouring names stay readable.
+  const labels = [...last].sort((a, b) => y(a.pts) - y(b.pts)); let prevY = -99
+  const place = new Map(labels.map((r) => { const yy = Math.max(y(r.pts), prevY + 13); prevY = yy; return [r.id, yy] }))
+  const star = highlight || champion
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-sm mt-4" role="img" aria-label="Points after every slot">
+      {[0.25, 0.5, 0.75, 1].map((g) => <line key={g} x1={PADL} x2={W - PADR} y1={y(maxPts * g)} y2={y(maxPts * g)} stroke="currentColor" strokeOpacity="0.12" />)}
+      {ids.filter((id) => id !== star).map((id, k) => <path key={id} d={line(id)} pathLength="1" fill="none" stroke="currentColor" strokeOpacity="0.4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="rc-draw" style={{ '--d': `${0.4 + k * 0.1}s` }} />)}
+      <path d={line(star)} pathLength="1" fill="none" stroke={LIME} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" className="rc-draw" style={{ '--d': '0.3s' }} />
+      {last.map((r) => <text key={r.id} x={W - PADR + 6} y={place.get(r.id) + 4} fontSize="11" fontWeight="700" fill={r.id === star ? LIME : 'currentColor'} fillOpacity={r.id === star ? 1 : 0.7} className="rc-fade" style={{ '--d': '4.4s' }}>{r.name.toUpperCase()}</text>)}
+      {[1, Math.ceil(frames.length / 2), frames.length].map((n) => <text key={n} x={x(n - 1)} y={H} fontSize="10" textAnchor={n === 1 ? 'start' : n === frames.length ? 'end' : 'middle'} fill="currentColor" fillOpacity="0.55">{n === 1 ? 'Slot 1' : n}</text>)}
+    </svg>
+  )
+}
+
+// One player's league position after every slot (1st at the top): the rollercoaster, with the high and the low marked.
+function Path({ extra }) {
+  const { points, size, peak, low } = extra
+  const W = 330, H = 230, PAD = 18
+  const x = (i) => PAD + (i / (points.length - 1)) * (W - PAD * 2)
+  const y = (pos) => PAD + ((pos - 1) / Math.max(1, size - 1)) * (H - PAD * 2 - 8)
+  const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.pos).toFixed(1)}`).join(' ')
+  const idx = (m) => points.findIndex((p) => p.slot === m.slot)
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-sm mt-4" role="img" aria-label="League position after every slot">
+      {Array.from({ length: size }, (_, k) => <line key={k} x1={PAD} x2={W - PAD} y1={y(k + 1)} y2={y(k + 1)} stroke="currentColor" strokeOpacity={k === 0 ? 0.3 : 0.1} />)}
+      <text x={PAD} y={y(1) - 5} fontSize="10" fill="currentColor" fillOpacity="0.6">1st</text>
+      <text x={PAD} y={y(size) + 13} fontSize="10" fill="currentColor" fillOpacity="0.6">{size}th</text>
+      <path d={d} pathLength="1" fill="none" stroke={LIME} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" className="rc-draw" style={{ '--d': '0.3s', '--dur': '4s' }} />
+      {[[peak, 'Peak'], [low, 'Low']].map(([m, t]) => (
+        <g key={t} className="rc-fade" style={{ '--d': '4.3s' }}>
+          <circle cx={x(idx(m))} cy={y(m.pos)} r="7" fill={LIME} />
+          <text x={Math.min(W - 54, Math.max(8, x(idx(m)) - 22))} y={y(m.pos) + (t === 'Peak' ? 22 : -12)} fontSize="12" fontWeight="700" fill="currentColor">{t}: {m.pos}</text>
+        </g>))}
+    </svg>
+  )
+}
+
 const PILL = { W: 'bg-lime text-bg', D: 'bg-draw text-bg', L: 'bg-live text-ink' }
 
 // The animated detail under the headline. Each kind staggers its pieces with --d.
-function Extra({ extra, tone }) {
+function Extra({ extra, tone, paused }) {
   if (!extra) return null
+  if (extra.type === 'race') return <Race extra={extra} paused={paused} />
+  if (extra.type === 'lines') return <Lines extra={extra} />
+  if (extra.type === 'path') return <Path extra={extra} />
   if (extra.type === 'pills') {
     return <div className="flex gap-2 mt-6">{extra.form.map((f, k) => <span key={k} className={`rc-pop display w-11 h-11 rounded-[4px] inline-flex items-center justify-center text-[22px] ${PILL[f]}`} style={{ '--d': `${1.3 + k * 0.12}s` }}>{f}</span>)}</div>
   }
@@ -153,7 +250,8 @@ export default function Recap({ slides, title, seasonName, onClose }) {
     } catch (e) { if (e.name !== 'AbortError') setMsg('Could not share. Use Download instead.') }
   }
   const ms = s.ms || (s.extra?.type === 'table' ? 9000 : 6000)
-  const isTable = s.extra?.type === 'table'
+  // The table and the race are the content, so their headline and sub-line stay off the screen (the shared PNG still has them).
+  const bare = s.extra?.type === 'table' || s.extra?.type === 'race'
 
   return (
     <div className={`fixed inset-0 z-50 flex flex-col overflow-hidden select-none ${TONE[s.tone]} ${paused ? 'rc-paused' : ''}`} role="dialog" aria-label={`${title} season recap`}>
@@ -178,9 +276,9 @@ export default function Recap({ slides, title, seasonName, onClose }) {
 
       <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-6 touch-manipulation" {...press} data-testid="story">
         <p key={`k${i}`} className={`rc-kicker display text-[22px] sm:text-[28px] uppercase ${SOFT[s.tone]}`}>{s.kicker}</p>
-        {!isTable && <p key={`b${i}`} className="rc-slam display uppercase leading-[0.95] my-4 text-[clamp(56px,16vw,150px)] break-words max-w-full" style={{ '--d': '0.35s' }}><CountText text={s.big} /></p>}
-        {s.sub && !s.hideSub && <p key={`u${i}`} className={`rc-rise text-[17px] sm:text-[22px] font-semibold max-w-[30ch] ${SOFT[s.tone]}`} style={{ '--d': '1.1s' }}>{s.sub}</p>}
-        <div key={`e${i}`} className="w-full flex flex-col items-center"><Extra extra={s.extra} tone={s.tone} /></div>
+        {!bare && <p key={`b${i}`} className="rc-slam display uppercase leading-[0.95] my-4 text-[clamp(56px,16vw,150px)] break-words max-w-full" style={{ '--d': '0.35s' }}><CountText text={s.big} /></p>}
+        {s.sub && !s.hideSub && !bare && <p key={`u${i}`} className={`rc-rise text-[17px] sm:text-[22px] font-semibold max-w-[30ch] ${SOFT[s.tone]}`} style={{ '--d': '1.1s' }}>{s.sub}</p>}
+        <div key={`e${i}`} className="w-full flex flex-col items-center"><Extra extra={s.extra} tone={s.tone} paused={paused} /></div>
       </div>
 
       <div className="relative z-10 px-4 pb-6 flex flex-col items-center gap-2">

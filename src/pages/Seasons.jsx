@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Play } from 'lucide-react'
 import { useLeague, useHistory } from '../lib/League.jsx'
 import { computeTable } from '../lib/stats.js'
-import { computeRecap, leagueSlides, recapSlides } from '../lib/fun.js'
+import { computeProgress, computeRecap, leagueSlides, recapSlides } from '../lib/fun.js'
 import Recap from '../components/Recap.jsx'
 import { Badge, Card, Loading, PageTitle } from '../components/ui.jsx'
 
@@ -20,6 +20,7 @@ export default function Seasons() {
         {seasons.map(({ season, players, matches, predictions }) => {
           const table = computeTable(players, matches)
           // Recaps unlock when the admin finishes the season, so every number in them is final.
+          const progress = season.status === 'finished' && matches.length ? computeProgress(players, matches) : null
           const recaps = season.status === 'finished' && matches.length ? computeRecap(players, matches, predictions || []) : null
           return (
             <Card key={season.id} title={season.name} right={<Badge kind={season.status === 'finished' ? 'ft' : 'approved'}>{season.status === 'finished' ? 'Finished' : season.status === 'live' ? 'Live' : 'Upcoming'}</Badge>} pad={false}>
@@ -36,11 +37,11 @@ export default function Seasons() {
               )}
               {recaps && (
                 <div className="p-4 border-t border-line">
-                  <div className="mb-3"><button onClick={() => setOpen({ slides: leagueSlides(players, matches, season.name), title: 'League', seasonName: season.name })} className="display bg-brand text-ink rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center gap-1.5"><Play size={14} strokeWidth={1.75} /> League recap</button></div>
+                  <div className="mb-3"><button onClick={() => setOpen({ slides: leagueSlides(players, matches, season.name, progress), title: 'League', seasonName: season.name })} className="display bg-brand text-ink rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center gap-1.5"><Play size={14} strokeWidth={1.75} /> League recap</button></div>
                   <p className="label mb-2">Player recaps{season.id === data.season.id && <> · <Link to="/share?card=champion" className="text-brand-bright normal-case tracking-normal font-sans">Champion card</Link></>}</p>
                   <div className="flex flex-wrap gap-2">
                     {recaps.map((rec) => (
-                      <button key={rec.id} onClick={() => setOpen({ slides: recapSlides(rec, season.name), title: rec.name, seasonName: season.name })} className="display bg-raised border border-line rounded-[6px] h-10 px-3 tracking-[0.06em] inline-flex items-center gap-1.5 hover:bg-line">
+                      <button key={rec.id} onClick={() => setOpen({ slides: recapSlides(rec, season.name, progress), title: rec.name, seasonName: season.name })} className="display bg-raised border border-line rounded-[6px] h-10 px-3 tracking-[0.06em] inline-flex items-center gap-1.5 hover:bg-line">
                         <Play size={14} strokeWidth={1.75} /> {rec.name}
                       </button>
                     ))}

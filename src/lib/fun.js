@@ -104,13 +104,42 @@ export function computeRecap(players, matches, predictions = [], awardList = nul
   })
 }
 
+/**
+ * The table after every slot, for the animated "title race". Each frame lists every player's position and points
+ * plus any moment worth calling out (a new leader, a big climb, the title being clinched).
+ * Returns { frames, leadChanges, clinchSlot, clinchId } or frames: [] when fewer than two slots were played.
+ */
+export function computeProgress(players, matches) {
+  const slots = [...new Set(matches.map((m) => m.slot))].sort((a, b) => a - b)
+  const total = new Map(players.map((p) => [p.id, matches.filter((m) => m.home === p.id || m.away === p.id).length]))
+  const frames = []
+  let prevPos = null, prevLeader = null, leadChanges = 0, clinchSlot = null, clinchId = null
+  for (const slot of slots) {
+    const table = computeTable(players, matches.filter((m) => m.slot <= slot))
+    const rows = table.map((r) => ({ id: r.id, name: r.name, pos: r.pos, pts: r.pts, gd: r.gd, prevPos: prevPos ? prevPos.get(r.id) : r.pos }))
+    const events = []
+    const leader = table[0]
+    if (prevLeader && leader.mp > 0 && leader.id !== prevLeader) { events.push({ type: 'lead', text: `${leader.name} takes the lead` }); leadChanges++ }
+    let swing = null
+    for (const r of rows) { const up = r.prevPos - r.pos; if (up >= 3 && (!swing || up > swing.up)) swing = { ...r, up } }
+    if (swing) events.push({ type: 'swing', text: `${swing.name} jumps ${swing.up} places to ${ordinal(swing.pos)}` })
+    if (clinchSlot === null && leader.mp > 0) {
+      const safe = table.slice(1).every((o) => leader.pts > o.pts + 3 * (total.get(o.id) - o.mp))
+      if (safe) { clinchSlot = slot; clinchId = leader.id; events.push({ type: 'clinch', text: `${leader.name} clinches the title` }) }
+    }
+    frames.push({ slot, rows, events })
+    prevPos = new Map(rows.map((r) => [r.id, r.pos])); prevLeader = leader.mp > 0 ? leader.id : prevLeader
+  }
+  return frames.length < 2 ? { frames: [], leadChanges: 0, clinchSlot: null, clinchId: null } : { frames, leadChanges, clinchSlot, clinchId }
+}
+
 const ordinal = (n) => `${n}${[, 'st', 'nd', 'rd'][(n % 100 >> 3) ^ 1 && n % 10] || 'th'}`
 
 /**
  * The slides of one player's recap. Plain data ({ key, tone, kicker, big, sub }) so the on-screen
  * story and the shared PNG draw exactly the same thing. Slides with nothing to say are left out.
  */
-export function recapSlides(rec, seasonName) {
+export function recapSlides(rec, seasonName, progress = null) {
   const r = rec.row
   const s = []
   // `extra` is the animated detail drawn under the headline on screen. The shared PNG uses the text only.
@@ -120,6 +149,14 @@ export function recapSlides(rec, seasonName) {
     { extra: { type: 'bars', rows: [{ label: 'Won', value: r.w, max: r.mp }, { label: 'Drawn', value: r.d, max: r.mp }, { label: 'Lost', value: r.l, max: r.mp }] } })
   add('goals', 'dark', 'The goals', String(r.gf), `scored · ${r.ga} conceded · GD ${r.gd > 0 ? '+' : ''}${r.gd}`,
     { extra: { type: 'bars', rows: [{ label: 'Scored', value: r.gf, max: Math.max(r.gf, r.ga) }, { label: 'Conceded', value: r.ga, max: Math.max(r.gf, r.ga) }] } })
+  if (progress?.frames.length) {
+    const mine = progress.frames.map((f) => ({ slot: f.slot, ...f.rows.find((r) => r.id === rec.id) }))
+    const best = mine.reduce((a, b) => (b.pos < a.pos ? b : a)), worst = mine.reduce((a, b) => (b.pos > a.pos ? b : a))
+    add('race', 'blue', 'Your race', `Best: ${ordinal(best.pos)}`, `after slot ${best.slot} · finished ${ordinal(r.pos)}`,
+      { ms: progress.frames.length * 700 + 4000, extra: { type: 'race', frames: progress.frames, highlight: rec.id } })
+    add('coaster', 'dark', 'Ups and downs', `${ordinal(mine[0].pos)} → ${ordinal(mine[mine.length - 1].pos)}`, `Low point: ${ordinal(worst.pos)} after slot ${worst.slot}`,
+      { ms: 8000, extra: { type: 'path', points: mine.map((m) => ({ slot: m.slot, pos: m.pos })), size: progress.frames[0].rows.length, peak: { slot: best.slot, pos: best.pos }, low: { slot: worst.slot, pos: worst.pos } } })
+  }
   if (rec.bestWin) add('best', 'lime', 'Best moment', `${rec.bestWin.gf}–${rec.bestWin.ga}`, `Biggest win, against ${rec.bestWin.opp}`)
   if (rec.worstLoss) add('worst', 'red', 'Roughest night', `${rec.worstLoss.gf}–${rec.worstLoss.ga}`, `Heaviest defeat, to ${rec.worstLoss.opp}`)
   else if (r.mp) add('worst', 'red', 'Roughest night', 'None', 'You never lost a game')
@@ -137,7 +174,7 @@ export function recapSlides(rec, seasonName) {
  * The league's own recap: totals, the champion, the final table, cycles, rounds and every award.
  * Same slide shape as recapSlides, plus `card` where the shared PNG should be a real card (the table).
  */
-export function leagueSlides(players, matches, seasonName) {
+export function leagueSlides(players, matches, seasonName, progress = null) {
   const table = computeTable(players, matches)
   const aw = computeAwards(players, matches)
   const champ = table[0]
@@ -160,6 +197,13 @@ export function leagueSlides(players, matches, seasonName) {
   }
   add('numbers', 'dark', 'Also this season', String(draws), `draws · ${sheets} clean sheets · ${tight} one-goal games`,
     { extra: { type: 'bars', rows: [{ label: 'Draws', value: draws, max: matches.length }, { label: 'One-goal games', value: tight, max: matches.length }, { label: 'Clean sheets', value: sheets, max: matches.length }] } })
+  if (progress?.frames.length) {
+    const sealed = progress.clinchSlot
+    add('race', 'blue', 'The title race', progress.leadChanges ? String(progress.leadChanges) : 'Wire to wire', progress.leadChanges ? `lead changes in ${progress.frames.length} slots` : 'one player led from the start',
+      { ms: progress.frames.length * 700 + 4000, extra: { type: 'race', frames: progress.frames } })
+    add('lines', 'dark', 'When it was won', sealed ? `Slot ${sealed}` : 'Final slot', sealed ? 'The champion could no longer be caught' : 'It went down to the last slot',
+      { ms: 9000, extra: { type: 'lines', frames: progress.frames, champion: sealed ? progress.clinchId : progress.frames[progress.frames.length - 1].rows[0].id } })
+  }
   if (champ && champ.mp) {
     const gap = champ.pts - (table[1]?.pts ?? 0)
     add('champion', 'lime', 'Champions', champ.name, `${champ.pts} points · ${champ.w}-${champ.d}-${champ.l}${gap > 0 ? ` · ${gap} clear` : ''}`, { confetti: true })
