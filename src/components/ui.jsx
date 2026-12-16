@@ -23,7 +23,7 @@ export function Layout() {
         </div>
         {/* Nav scrolls sideways on a phone */}
         <nav className="bg-brand border-t border-white/15">
-          <div className="mx-auto max-w-[1280px] px-2 flex overflow-x-auto">
+          <div className="mx-auto max-w-[1280px] px-2 flex overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)] sm:[mask-image:none]">
             {NAV.map(([to, label]) => (
               <NavLink key={to} to={to} end={to === '/'} className={link}>
                 <span className="display">{label}</span>
@@ -65,9 +65,9 @@ export function Card({ title, right, children, className = '', pad = true }) {
   return (
     <section className={`bg-surface border border-line rounded-[6px] overflow-hidden ${className}`}>
       {title && (
-        <div className="bg-brand px-4 h-10 flex items-center justify-between">
+        <div className="bg-brand px-4 min-h-10 py-1.5 flex items-center justify-between gap-3">
           <h2 className="display text-[18px] tracking-[0.08em]">{title}</h2>
-          {right && <span className="label !text-ink">{right}</span>}
+          {right && <span className="label !text-ink shrink-0 whitespace-nowrap">{right}</span>}
         </div>
       )}
       <div className={pad ? 'p-4' : ''}>{children}</div>

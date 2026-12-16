@@ -14,16 +14,16 @@ export default function TitleRace() {
       <p className="mb-3"><Link to="/share?card=titlerace" className="text-brand-bright">Make a share card</Link></p>
       <Card title="Who can still win" pad={false}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px]">
+          <table className="w-full sm:min-w-[520px]">
             <thead className="bg-raised"><tr>
-              <th className={`${th} !text-left`}>Player</th><th className={th}>Pts</th><th className={th}>Left</th><th className={th}>Max pts</th><th className={th}>Behind</th><th className={`${th} !text-left`}>Status</th>
+              <th className={`${th} !text-left`}>Player</th><th className={th}>Pts</th><th className={`${th} hidden sm:table-cell`}>Left</th><th className={th}>Max pts</th><th className={th}>Behind</th><th className={`${th} !text-left`}>Status</th>
             </tr></thead>
             <tbody>
               {titleRace.map((r) => (
                 <tr key={r.id} className="border-t border-line">
-                  <td className="px-2 py-2 font-semibold">{r.name}</td>
+                  <td className="px-2 py-2 font-semibold whitespace-nowrap">{r.name}</td>
                   <td className="px-2 py-2 text-right">{r.pts}</td>
-                  <td className="px-2 py-2 text-right">{r.remaining}</td>
+                  <td className="px-2 py-2 text-right hidden sm:table-cell">{r.remaining}</td>
                   <td className="px-2 py-2 text-right">{r.maxPts}</td>
                   <td className="px-2 py-2 text-right">{r.gapToLeader === 0 ? '-' : `-${r.gapToLeader}`}</td>
                   <td className="px-2 py-2">
