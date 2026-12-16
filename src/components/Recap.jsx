@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Download, Share2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, Film, Share2, Volume2, VolumeX, X } from 'lucide-react'
 import { loadFonts, renderCard } from '../lib/cards.js'
+import { createRecapMusic } from '../lib/recapSound.js'
+import { clipFor, loadVoiceManifest } from '../lib/voice.js'
+import { renderRecapVideo, videoSupport } from '../lib/recapVideo.js'
 
 // Same flat colours as the PNG card (cards.js TONES), so what you see is what you share.
 const TONE = { blue: 'bg-brand text-ink', lime: 'bg-lime text-bg', dark: 'bg-raised text-ink', red: 'bg-live text-ink' }
@@ -162,8 +165,9 @@ function Path({ extra }) {
 const PILL = { W: 'bg-lime text-bg', D: 'bg-draw text-bg', L: 'bg-live text-ink' }
 
 // The animated detail under the headline. Each kind staggers its pieces with --d.
-function Extra({ extra, tone, paused }) {
+function Extra({ extra, tone, paused, card, seasonName }) {
   if (!extra) return null
+  if (extra.type === 'wrapped') return <Wrapped card={card} seasonName={seasonName} />
   if (extra.type === 'race') return <Race extra={extra} paused={paused} />
   if (extra.type === 'lines') return <Lines extra={extra} />
   if (extra.type === 'path') return <Path extra={extra} />
@@ -202,21 +206,73 @@ function Extra({ extra, tone, paused }) {
   return null
 }
 
+// The whole season on one card: the very same canvas drawing that Share and Save produce, shown as a picture.
+function Wrapped({ card, seasonName }) {
+  const [src, setSrc] = useState('')
+  useEffect(() => {
+    let live = true
+    loadFonts().then(() => {
+      const c = document.createElement('canvas')
+      renderCard(c, card.kind, card.data, 'story')
+      if (live) setSrc(c.toDataURL('image/png'))
+    })
+    return () => { live = false }
+  }, [card, seasonName])
+  return src ? <img src={src} alt="Your season on one card" className="rc-pop max-h-[58vh] w-auto rounded-[6px] shadow-2xl mt-2" style={{ '--d': '0.3s' }} /> : <p className="mt-6">Drawing your card…</p>
+}
+
 // Full-screen, tap-through story. Auto-advances like Spotify/Instagram: the bar at the top fills, then the next
 // slide wipes in. Tap right/left to skip, hold anywhere to pause. `slides` come from recapSlides or leagueSlides.
-export default function Recap({ slides, title, seasonName, onClose }) {
-  const [i, setI] = useState(0)
+export default function Recap({ slides, title, seasonName, onClose, startAt = null }) {
+  const [i, setI] = useState(() => Math.max(0, slides.findIndex((x) => x.key === startAt)))
   const [prev, setPrev] = useState(null)
   const [paused, setPaused] = useState(false)
   const [msg, setMsg] = useState('')
   const canvas = useRef(null)
   const down = useRef({ t: 0, x: 0 })
   const s = slides[i]
+  // Sound: the synthesised soundtrack, plus the narrator's recorded line for the slide when one exists.
+  // Muting is remembered. Every failure is silent: no sound never stops the story.
+  const music = useRef(null), voice = useRef(null)
+  const [muted, setMuted] = useState(() => { try { return localStorage.getItem('ol-recap-muted') === '1' } catch { return false } })
+  const [clips, setClips] = useState({})
+  const [video, setVideo] = useState(null) // { state: 'recording'|'ready'|'error', pct, blob, ext, text }
+  const clip = clipFor(clips, s.say)
   const go = (d) => setI((cur) => {
     const n = Math.min(slides.length - 1, Math.max(0, cur + d))
     if (n !== cur) setPrev(slides[cur].tone)
     return n
   })
+
+  useEffect(() => {
+    let live = true
+    loadVoiceManifest().then((c) => live && setClips(c))
+    const m = createRecapMusic(); music.current = m
+    m.mute(muted); m.start()
+    return () => { live = false; voice.current?.pause(); m.stop(); music.current = null }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // On every slide: the music changes colour with a hit, and the narrator reads the line once the headline has landed.
+  useEffect(() => {
+    music.current?.slide(s.tone)
+    voice.current?.pause(); music.current?.duck(false)
+    if (!clip) return undefined
+    const a = new Audio(clip.url); voice.current = a; a.muted = muted
+    a.onplaying = () => music.current?.duck(true)
+    a.onended = () => music.current?.duck(false)
+    const t = setTimeout(() => { a.play().catch(() => {}) }, 450)
+    return () => { clearTimeout(t); a.pause(); music.current?.duck(false) }
+  }, [i, clip?.url]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Holding the screen pauses the narrator too.
+  useEffect(() => { const a = voice.current; if (!a) return; if (paused) a.pause(); else if (a.currentTime > 0 && !a.ended) a.play().catch(() => {}) }, [paused])
+
+  const toggleMute = () => {
+    const n = !muted; setMuted(n)
+    try { localStorage.setItem('ol-recap-muted', n ? '1' : '0') } catch { /* private mode */ }
+    music.current?.mute(n); if (voice.current) voice.current.muted = n
+    if (!n) music.current?.start()
+  }
 
   useEffect(() => {
     const key = (e) => { if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'Escape') onClose() }
@@ -236,6 +292,30 @@ export default function Recap({ slides, title, seasonName, onClose }) {
     else renderCard(canvas.current, 'slide', { season: seasonName, tone: s.tone, kicker: s.kicker, big: s.big, sub: s.sub }, 'story')
     return new Promise((res) => canvas.current.toBlob(res, 'image/png'))
   }
+  // A video is recorded live in the browser (src/lib/recapVideo.js). It needs a tap to start, and a second tap to share it,
+  // because a browser only lets you share straight after a tap and the recording takes about 25 seconds.
+  const makeVideo = async () => {
+    setVideo({ state: 'recording', pct: 0 }); setMsg('')
+    music.current?.mute(true); voice.current?.pause()
+    try {
+      const out = await renderRecapVideo({ slides, seasonName, isLeague: title === 'League', clips, onProgress: (pct) => setVideo({ state: 'recording', pct }) })
+      setVideo({ state: 'ready', ...out })
+    } catch (e) { setVideo({ state: 'error', text: e.message || 'Could not make the video.' }) }
+    finally { music.current?.mute(muted) }
+  }
+  const videoName = () => `overnight-league-${title.toLowerCase().replace(/\W+/g, '-')}-${seasonName.toLowerCase().replace(/\W+/g, '-')}.${video.ext}`
+  const saveVideo = () => {
+    const url = URL.createObjectURL(video.blob)
+    const a = document.createElement('a'); a.href = url; a.download = videoName(); a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 2000)
+  }
+  const shareVideo = async () => {
+    try {
+      const file = new File([video.blob], videoName(), { type: video.blob.type })
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'Overnight League' })
+      else { saveVideo(); setMsg('Sharing is not available here, so the video was saved.') }
+    } catch (e) { if (e.name !== 'AbortError') setMsg('Could not share. Use Save video instead.') }
+  }
   const fileName = `overnight-league-recap-${title.toLowerCase().replace(/\W+/g, '-')}-${s.key}.png`
   const download = async () => {
     const url = URL.createObjectURL(await makeBlob())
@@ -249,7 +329,9 @@ export default function Recap({ slides, title, seasonName, onClose }) {
       else { await download(); setMsg('Sharing is not available here, so the slide was downloaded.') }
     } catch (e) { if (e.name !== 'AbortError') setMsg('Could not share. Use Download instead.') }
   }
-  const ms = s.ms || (s.extra?.type === 'table' ? 9000 : 6000)
+  // A slide waits for its narrator: long enough for the line plus a beat, never shorter than its own timing.
+  const base = s.ms || (s.extra?.type === 'table' ? 9000 : 6000)
+  const ms = clip ? Math.max(base, (clip.seconds + 1.5) * 1000) : base
   // The table and the race are the content, so their headline and sub-line stay off the screen (the shared PNG still has them).
   const bare = s.extra?.type === 'table' || s.extra?.type === 'race'
 
@@ -271,14 +353,17 @@ export default function Recap({ slides, title, seasonName, onClose }) {
       </div>
       <div className="relative z-10 flex items-center justify-between px-4 pt-3">
         <span className="display text-[22px] tracking-[0.1em]">OVERNIGHT LEAGUE</span>
-        <button onClick={onClose} aria-label="Close recap" className="p-2"><X size={26} strokeWidth={1.75} /></button>
+        <span className="flex items-center">
+          <button onClick={toggleMute} aria-label={muted ? 'Sound on' : 'Sound off'} aria-pressed={muted} className="p-2">{muted ? <VolumeX size={24} strokeWidth={1.75} /> : <Volume2 size={24} strokeWidth={1.75} />}</button>
+          <button onClick={onClose} aria-label="Close recap" className="p-2"><X size={26} strokeWidth={1.75} /></button>
+        </span>
       </div>
 
       <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-6 touch-manipulation" {...press} data-testid="story">
         <p key={`k${i}`} className={`rc-kicker display text-[22px] sm:text-[28px] uppercase ${SOFT[s.tone]}`}>{s.kicker}</p>
         {!bare && <p key={`b${i}`} className="rc-slam display uppercase leading-[0.95] my-4 text-[clamp(56px,16vw,150px)] break-words max-w-full" style={{ '--d': '0.35s' }}><CountText text={s.big} /></p>}
         {s.sub && !s.hideSub && !bare && <p key={`u${i}`} className={`rc-rise text-[17px] sm:text-[22px] font-semibold max-w-[30ch] ${SOFT[s.tone]}`} style={{ '--d': '1.1s' }}>{s.sub}</p>}
-        <div key={`e${i}`} className="w-full flex flex-col items-center"><Extra extra={s.extra} tone={s.tone} paused={paused} /></div>
+        <div key={`e${i}`} className="w-full flex flex-col items-center"><Extra extra={s.extra} tone={s.tone} paused={paused} card={s.card} seasonName={seasonName} /></div>
       </div>
 
       <div className="relative z-10 px-4 pb-6 flex flex-col items-center gap-2">
@@ -288,6 +373,17 @@ export default function Recap({ slides, title, seasonName, onClose }) {
           <button onClick={download} className="display border-2 border-current rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center gap-2"><Download size={18} strokeWidth={1.75} /> Save</button>
           <button onClick={() => go(1)} disabled={i === slides.length - 1} className="p-3 disabled:opacity-30" aria-label="Next"><ChevronRight size={24} /></button>
         </div>
+        {s.key === 'final' && videoSupport() && (
+          <div className="flex gap-2 items-center">
+            {(!video || video.state === 'error') && <button onClick={makeVideo} className="display border-2 border-current rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center gap-2"><Film size={18} strokeWidth={1.75} /> Make a video</button>}
+            {video?.state === 'recording' && <p className="display tracking-[0.08em]">Recording {Math.round(video.pct * 100)}% · keep this open</p>}
+            {video?.state === 'ready' && <>
+              <button onClick={shareVideo} className="display border-2 border-current rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center gap-2"><Share2 size={18} strokeWidth={1.75} /> Share video</button>
+              <button onClick={saveVideo} className="display border-2 border-current rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center gap-2"><Download size={18} strokeWidth={1.75} /> Save video</button>
+            </>}
+          </div>
+        )}
+        {video?.state === 'error' && <p className="text-[13px]">{video.text}</p>}
         {msg && <p className="text-[13px]">{msg}</p>}
       </div>
     </div>

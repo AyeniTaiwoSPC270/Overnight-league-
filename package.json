@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "voice": "NODE_USE_ENV_PROXY=1 node scripts/make-voice.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",

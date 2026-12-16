@@ -304,7 +304,133 @@ function drawTitlePick(ctx, W, H, d) {
   })
 }
 
-const DRAWERS = { result: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
+
+// ---------------------------------------------------------------- the whole season on one card
+// d (league):  { kind:'league', season, champion:{name,pts,record}, rows:[{pos,name,pts,gd}], stats:[{label,value}], moments:[str], awards:[{title,name}] }
+// d (player):  { kind:'player', season, name, pos, champion, pts, played, record, stats, moments, awards:[{title}], persona, path:[pos...], size, form }
+// Built by fun.js leagueWrapped / playerWrapped, from the same numbers as the recap slides.
+const ordinalOf = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`
+
+function statStrip(ctx, x, y, w, h, stats) {
+  const cw = w / stats.length
+  stats.forEach((st, i) => {
+    ctx.fillStyle = C.raised; ctx.fillRect(x + i * cw + (i ? 6 : 0), y, cw - (i ? 6 : 0) - (i < stats.length - 1 ? 6 : 0), h)
+    const cx = x + i * cw + cw / 2
+    text(ctx, st.value, cx, y + h * 0.46, { font: disp(800)(Math.round(h * 0.5)), color: C.lime, align: 'center', baseline: 'middle' })
+    text(ctx, st.label.toUpperCase(), cx, y + h * 0.84, { font: disp(700)(Math.round(h * 0.2)), color: C.muted, align: 'center', baseline: 'middle', spacing: 3 })
+  })
+}
+
+function sparkline(ctx, x, y, w, h, path, size) {
+  ctx.fillStyle = C.raised; ctx.fillRect(x, y, w, h)
+  if (path.length < 2) return
+  const px = (i) => x + 30 + (i / (path.length - 1)) * (w - 60)
+  const py = (pos) => y + 34 + ((pos - 1) / Math.max(1, size - 1)) * (h - 68)
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2
+  for (let k = 1; k <= size; k++) { ctx.beginPath(); ctx.moveTo(x + 30, py(k)); ctx.lineTo(x + w - 30, py(k)); ctx.stroke() }
+  ctx.strokeStyle = C.lime; ctx.lineWidth = 8; ctx.lineJoin = 'round'; ctx.lineCap = 'round'
+  ctx.beginPath(); path.forEach((p, i) => (i ? ctx.lineTo(px(i), py(p)) : ctx.moveTo(px(i), py(p)))); ctx.stroke()
+  const best = Math.min(...path), worst = Math.max(...path)
+  for (const [v, t] of [[best, 'PEAK'], [worst, 'LOW']]) {
+    const i = path.indexOf(v)
+    ctx.fillStyle = C.lime; ctx.beginPath(); ctx.arc(px(i), py(v), 12, 0, Math.PI * 2); ctx.fill()
+    const right = px(i) < x + w / 2 // label goes to the side with room, so the two labels never collide
+    text(ctx, `${t} ${ordinalOf(v)}`.toUpperCase(), px(i) + (right ? 24 : -24), py(v) + (t === 'PEAK' ? 30 : -30), { font: disp(700)(28), color: C.ink, align: right ? 'left' : 'right', baseline: 'middle', spacing: 2 })
+  }
+  label(ctx, 'League position, slot by slot', x + 20, y + h - 18, 'left', 24)
+}
+
+function drawWrapped(ctx, W, H, d) {
+  const { top, bottom, tall } = frame(ctx, W, H, d.season)
+  const gap = 26
+  let y = top + (tall ? 34 : 24)
+  const left = 60, inner = W - 120
+
+  if (d.kind === 'league') {
+    const bh = tall ? 250 : 190
+    ctx.fillStyle = C.lime; ctx.fillRect(left, y, inner, bh)
+    if (d.champion) {
+      text(ctx, 'CHAMPIONS', W / 2, y + bh * 0.2, { font: disp(700)(tall ? 40 : 32), color: '#2B3A08', align: 'center', baseline: 'middle', spacing: 10 })
+      const ns = fit(ctx, d.champion.name.toUpperCase(), disp(800), tall ? 150 : 110, inner - 60, 50)
+      text(ctx, d.champion.name.toUpperCase(), W / 2, y + bh * 0.54, { font: disp(800)(ns), color: C.bg, align: 'center', baseline: 'middle', spacing: 2 })
+      text(ctx, `${d.champion.pts} POINTS · ${d.champion.record}`, W / 2, y + bh * 0.86, { font: disp(700)(tall ? 44 : 34), color: C.bg, align: 'center', baseline: 'middle', spacing: 4 })
+    }
+    y += bh + gap
+    const stripH = tall ? 120 : 100
+    const awardsRows = d.awards.slice(0, tall ? 6 : 6)
+    if (tall) {
+      const rh = rowHeight(Math.min(500, bottom - y - stripH - 560), d.rows.length, 58)
+      d.rows.forEach((r, i) => {
+        const cy = y + i * rh + rh / 2
+        if (i % 2 === 0) { ctx.fillStyle = C.surface; ctx.fillRect(left, y + i * rh, inner, rh) }
+        text(ctx, String(r.pos), left + 40, cy + 2, { font: disp(800)(38), color: r.pos === 1 ? C.lime : C.muted, align: 'center', baseline: 'middle' })
+        text(ctx, r.name.toUpperCase(), left + 100, cy + 2, { font: disp(700)(42), color: C.ink, baseline: 'middle', spacing: 1 })
+        text(ctx, `${r.gd > 0 ? '+' : ''}${r.gd}`, left + inner - 170, cy + 2, { font: disp(700)(36), color: C.muted, align: 'right', baseline: 'middle' })
+        text(ctx, String(r.pts), left + inner - 30, cy + 2, { font: disp(800)(46), color: C.ink, align: 'right', baseline: 'middle' })
+      })
+      y += rh * d.rows.length + gap
+      statStrip(ctx, left, y, inner, stripH, d.stats); y += stripH + gap
+      d.moments.slice(0, 2).forEach((m) => { text(ctx, m, left, y + 20, { font: body(600)(32), color: C.brightBlue, baseline: 'middle' }); y += 52 })
+      y += 6
+      label(ctx, 'Awards', left, y + 18, 'left', 30); y += 46
+      const arh = rowHeight(bottom - 20 - y, awardsRows.length, 56)
+      awardsRows.forEach((a, i) => {
+        const cy = y + i * arh + arh / 2
+        text(ctx, a.title.toUpperCase(), left, cy, { font: disp(700)(32), color: C.muted, baseline: 'middle', spacing: 2 })
+        text(ctx, a.name.toUpperCase(), left + inner, cy, { font: disp(800)(38), color: C.ink, align: 'right', baseline: 'middle', spacing: 1 })
+      })
+    } else {
+      const colW = (inner - gap) / 2
+      const rh = rowHeight(bottom - y - stripH - gap - 20, d.rows.length, 54)
+      d.rows.forEach((r, i) => {
+        const cy = y + i * rh + rh / 2
+        if (i % 2 === 0) { ctx.fillStyle = C.surface; ctx.fillRect(left, y + i * rh, colW, rh) }
+        text(ctx, String(r.pos), left + 28, cy + 2, { font: disp(800)(30), color: r.pos === 1 ? C.lime : C.muted, align: 'center', baseline: 'middle' })
+        text(ctx, r.name.toUpperCase(), left + 64, cy + 2, { font: disp(700)(32), color: C.ink, baseline: 'middle', spacing: 1 })
+        text(ctx, String(r.pts), left + colW - 16, cy + 2, { font: disp(800)(34), color: C.ink, align: 'right', baseline: 'middle' })
+      })
+      const ax = left + colW + gap
+      const arh = rowHeight(rh * d.rows.length, awardsRows.length, 64)
+      awardsRows.forEach((a, i) => {
+        const cy = y + i * arh + arh / 2
+        text(ctx, a.title.toUpperCase(), ax, cy - 12, { font: disp(700)(22), color: C.muted, baseline: 'middle', spacing: 2 })
+        text(ctx, a.name.toUpperCase(), ax, cy + 14, { font: disp(800)(32), color: C.ink, baseline: 'middle', spacing: 1 })
+      })
+      statStrip(ctx, left, bottom - stripH - 16, inner, stripH, d.stats)
+    }
+    return
+  }
+
+  // player
+  const chip = tall ? 150 : 110
+  ctx.fillStyle = d.champion ? C.lime : C.raised; ctx.fillRect(left, y, chip, chip)
+  text(ctx, d.champion ? '1' : String(d.pos), left + chip / 2, y + chip / 2 + 4, { font: disp(800)(chip * 0.72), color: d.champion ? C.bg : C.ink, align: 'center', baseline: 'middle' })
+  const ns = fit(ctx, d.name.toUpperCase(), disp(800), tall ? 96 : 72, inner - chip - 30, 40)
+  text(ctx, d.name.toUpperCase(), left + chip + 30, y + chip * 0.34, { font: disp(800)(ns), color: C.ink, baseline: 'middle', spacing: 2 })
+  text(ctx, (d.champion ? 'CHAMPION' : `FINISHED ${ordinalOf(d.pos)}`) + ` · ${d.pts} PTS`, left + chip + 30, y + chip * 0.8, { font: disp(700)(tall ? 38 : 30), color: d.champion ? C.lime : C.muted, baseline: 'middle', spacing: 4 })
+  y += chip + gap
+  text(ctx, d.record, W / 2, y + (tall ? 70 : 50), { font: disp(800)(tall ? 150 : 100), color: C.lime, align: 'center', baseline: 'middle', spacing: 4 })
+  label(ctx, `Won-drawn-lost · ${d.played} games`, W / 2, y + (tall ? 160 : 112), 'center', tall ? 30 : 24)
+  y += (tall ? 196 : 138)
+  const stripH = tall ? 120 : 92
+  statStrip(ctx, left, y, inner, stripH, d.stats); y += stripH + gap
+  if (tall && d.path.length > 1) { sparkline(ctx, left, y, inner, 300, d.path, d.size); y += 300 + gap }
+  d.moments.slice(0, tall ? 4 : 2).forEach((m) => { text(ctx, m, left, y + 20, { font: body(600)(tall ? 32 : 28), color: C.brightBlue, baseline: 'middle' }); y += tall ? 50 : 42 })
+  y += 8
+  if (d.awards.length) {
+    label(ctx, `Trophy cabinet · ${d.awards.length}`, left, y + 16, 'left', tall ? 30 : 24); y += tall ? 44 : 36
+    const room = bottom - (tall ? 190 : 100) - y
+    const arh = rowHeight(room, Math.min(d.awards.length, tall ? 5 : 3), tall ? 52 : 40)
+    d.awards.slice(0, tall ? 5 : 3).forEach((a, i) => text(ctx, a.title.toUpperCase(), left, y + i * arh + arh / 2, { font: disp(700)(tall ? 36 : 28), color: C.ink, baseline: 'middle', spacing: 2 }))
+  }
+  const ph = tall ? 130 : 84
+  ctx.fillStyle = C.brand; ctx.fillRect(left, bottom - ph - 16, inner, ph)
+  label(ctx, 'You were', left + 24, bottom - ph - 16 + ph * 0.3, 'left', tall ? 26 : 20)
+  const ps = fit(ctx, d.persona.toUpperCase(), disp(800), tall ? 72 : 48, inner - 48, 30)
+  text(ctx, d.persona.toUpperCase(), left + 24, bottom - 16 - ph * 0.36, { font: disp(800)(ps), color: C.ink, baseline: 'middle', spacing: 2 })
+}
+
+const DRAWERS = { wrapped: drawWrapped, result: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
 
 /** Draw a card onto `canvas`. kind: result | table | preview | award | slide. */
 export function renderCard(canvas, kind, data, format = 'square') {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeRecap, computeRivalry, computeBadges, trashTalk, leagueSlides, computeProgress } from './fun.js'
+import { computeRecap, computeRivalry, computeBadges, trashTalk, leagueSlides, recapSlides, leagueWrapped, playerWrapped, computeProgress } from './fun.js'
 import { buildLogs, computeTable } from './stats.js'
 
 const P = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }]
@@ -49,7 +49,7 @@ describe('recap', () => {
 describe('league recap slides', () => {
   const slides = leagueSlides(P, M, 'Season X')
   it('opens with the league and closes with a wrap', () => {
-    expect(slides[0].key).toBe('intro'); expect(slides[slides.length - 1].key).toBe('outro')
+    expect(slides[0].key).toBe('intro'); expect(slides[slides.length - 2].key).toBe('outro'); expect(slides[slides.length - 1].key).toBe('final')
   })
   it('counts goals, finds the craziest match and crowns the champion', () => {
     expect(slides.find((s) => s.key === 'goals').big).toBe('12') // 5+0 + 1+1 + 2+3
@@ -88,5 +88,27 @@ describe('title race progress', () => {
   })
   it('gives nothing to animate for a single slot', () => {
     expect(computeProgress(PL, MS.slice(0, 1)).frames).toEqual([])
+  })
+})
+
+describe('voice-over lines and the combined card', () => {
+  const rec = computeRecap(P, M, [])
+  const slides = recapSlides(rec[0], 'Season 9', computeProgress(P, M))
+  it('every slide that speaks has a short line, because each character is billed', () => {
+    const spoken = [...slides, ...leagueSlides(P, M, 'Season 9', computeProgress(P, M))].filter((x) => x.say)
+    expect(spoken.length).toBeGreaterThan(8)
+    for (const x of spoken) expect(x.say.length).toBeLessThanOrEqual(70)
+  })
+  it('lines use the real names and numbers', () => {
+    expect(slides.find((x) => x.key === 'intro').say).toContain(rec[0].name)
+    expect(slides.find((x) => x.key === 'record').say).toMatch(/\d/)
+  })
+  it('ends with the combined card, for the league and for a player', () => {
+    expect(slides.at(-1)).toMatchObject({ key: 'final', card: { kind: 'wrapped' } })
+    const lg = leagueWrapped(P, M, 'Season 9', computeProgress(P, M))
+    expect(lg).toMatchObject({ kind: 'league', champion: { name: 'A' } })
+    expect(lg.rows).toHaveLength(3)
+    const pl = playerWrapped(rec[0], 'Season 9', computeProgress(P, M))
+    expect(pl).toMatchObject({ kind: 'player', name: 'A' }); expect(pl.path.length).toBe(2)
   })
 })
