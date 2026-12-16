@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 import { Chip } from '../components/OddsChips.jsx'
+import { Count } from '../components/Motion.jsx'
 import { MAX_LEGS, MIN_STAKE, PICK_LABEL, START_COINS, checkSlip, combinedOdds, payout, slipState, wallet } from '../lib/bets.js'
 
 const key = (l) => `${l.matchId}:${l.market}`
@@ -18,7 +19,7 @@ function Board() {
         <tr key={r.id} className="border-t border-line">
           <td className="px-2 py-2 text-center"><span className={`display inline-flex items-center justify-center w-7 h-7 rounded-[2px] ${r.pos === 1 && r.bets > 0 ? 'bg-lime text-bg' : 'text-ink-muted'}`}>{r.pos}</span></td>
           <td className="px-2 py-2 font-semibold">{r.name}</td>
-          <td className="px-2 py-2 text-right font-semibold">{r.coins}{r.open > 0 && <span className="text-ink-muted text-[12px]"> (+{r.open} in play)</span>}</td>
+          <td className="px-2 py-2 text-right font-semibold"><Count value={r.coins} />{r.open > 0 && <span className="text-ink-muted text-[12px]"> (+{r.open} in play)</span>}</td>
           <td className="px-2 py-2 text-right hidden sm:table-cell">{r.won}</td><td className="px-2 py-2 text-right hidden sm:table-cell">{r.lost}</td>
           <td className="px-2 py-2 text-right">{r.bestWin ? `+${r.bestWin}` : '-'}</td>
         </tr>))}</tbody></table>
@@ -152,7 +153,7 @@ export default function Bets() {
             </Card>
           ) : (
             <div className="flex items-center justify-between gap-3 bg-surface border border-line rounded-[6px] px-4 py-3">
-              <p>Betting as <b>{nameOf(who)}</b> · <b className="text-lime">{me.free}</b> free coins{me.open > 0 && <span className="text-ink-muted"> ({me.open} in play)</span>}</p>
+              <p>Betting as <b>{nameOf(who)}</b> · <b className="text-lime"><Count value={me.free} /></b> free coins{me.open > 0 && <span className="text-ink-muted"> ({me.open} in play)</span>}</p>
               <button className={btnSecondary} onClick={() => { setWho(null); setPin(''); setLegs([]) }}>Switch</button>
             </div>
           )}

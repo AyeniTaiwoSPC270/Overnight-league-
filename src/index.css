@@ -62,3 +62,59 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 @keyframes rc-fade { from { opacity: 0; } to { opacity: 1; } }
 .rc-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: rc-draw var(--dur, 4s) cubic-bezier(0.4, 0.1, 0.2, 1) var(--d, 0s) forwards; }
 .rc-fade { opacity: 0; animation: rc-fade 0.6s ease-out var(--d, 0s) forwards; }
+
+/* ---------------------------------------------------------------- Site motion (mo-*)
+   Full energy, for everyone: the owner chose "always animate". Entrance animations replay because the
+   page remounts on every route change (main is keyed by the path in Layout). */
+@keyframes mo-rise { from { opacity: 0; transform: translateY(34px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes mo-title { from { transform: translateY(105%); } to { transform: translateY(0); } }
+@keyframes mo-sweep { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes mo-shine-once { from { background-position: -150% 0; } to { background-position: 250% 0; } }
+@keyframes mo-row { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+@keyframes mo-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(184, 243, 58, 0.55); } 50% { box-shadow: 0 0 0 7px rgba(184, 243, 58, 0); } }
+@keyframes mo-breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(184, 243, 58, 0.45); } 50% { box-shadow: 0 0 22px 2px rgba(184, 243, 58, 0.35); } }
+@keyframes mo-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+@keyframes mo-flash { 0% { background-color: rgba(184, 243, 58, 0.45); } 100% { background-color: transparent; } }
+@keyframes mo-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Page entrance: every direct child of the page rises in, one after another. */
+.mo-page > * { animation: mo-rise 0.7s cubic-bezier(0.2, 0.85, 0.2, 1) both; }
+.mo-page > *:nth-child(2) { animation-delay: 0.08s; } .mo-page > *:nth-child(3) { animation-delay: 0.16s; }
+.mo-page > *:nth-child(4) { animation-delay: 0.24s; } .mo-page > *:nth-child(5) { animation-delay: 0.32s; }
+.mo-page > *:nth-child(n+6) { animation-delay: 0.4s; }
+
+/* Cards inside a grid stagger too, then lift and glow on hover. */
+.mo-card { animation: mo-rise 0.75s cubic-bezier(0.2, 0.85, 0.2, 1) both; transition: translate 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease; }
+.mo-card:nth-child(2) { animation-delay: 0.1s; } .mo-card:nth-child(3) { animation-delay: 0.2s; } .mo-card:nth-child(4) { animation-delay: 0.3s; }
+.mo-card:nth-child(n+5) { animation-delay: 0.4s; }
+/* Hover uses the separate translate property: the entrance animation holds transform, which would win. */
+@media (hover: hover) { .mo-card:hover { translate: 0 -4px; box-shadow: 0 14px 34px -12px rgba(42, 95, 240, 0.55); border-color: var(--color-brand); } }
+/* The blue card header sweeps in, then a shine passes over it once. */
+.mo-head { position: relative; animation: mo-sweep 0.7s cubic-bezier(0.7, 0, 0.2, 1) 0.1s both; }
+.mo-head::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.45) 50%, transparent 65%); background-size: 250% 100%; background-repeat: no-repeat; animation: mo-shine-once 1.2s ease-out 0.6s both; }
+
+/* Page titles slide up out of a mask. */
+.mo-title { display: inline-block; overflow: hidden; vertical-align: bottom; }
+.mo-title > span { display: inline-block; animation: mo-title 0.75s cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+
+/* Table and list rows slide in from the left, one after another (--d set inline). */
+.mo-row { animation: mo-row 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d, 0s) both; }
+.mo-pop { animation: rc-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) var(--d, 0s) both; }
+.mo-crown { animation: rc-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.3s both, mo-glow 1.8s ease-out 1s infinite; }
+.mo-bar { transform-origin: left; animation: mo-bar 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d, 0.2s) both; }
+.mo-live { animation: mo-blink 1.4s ease-in-out infinite; }
+.mo-breathe { animation: mo-breathe 2.6s ease-in-out infinite; }
+.mo-banner { animation: mo-sweep 0.8s cubic-bezier(0.7, 0, 0.2, 1) both; }
+
+/* Press feedback on every button and link-button, and a springy pop when an odds chip is picked. */
+button, a.display, [role="button"] { transition: scale 0.15s ease, filter 0.2s ease, background-color 0.2s ease, color 0.2s ease; }
+button:not(:disabled):active, a.display:active { scale: 0.94; }
+@media (hover: hover) { button:not(:disabled):hover, a.display:hover { filter: brightness(1.12); } }
+.mo-picked { animation: rc-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+
+/* Nav: the active tab drops in, hovered tabs grow an underline. */
+.mo-nav { position: relative; }
+.mo-nav::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 2px; background: var(--color-lime); transform: scaleX(0); transition: transform 0.25s ease; transform-origin: left; }
+@media (hover: hover) { .mo-nav:hover::after { transform: scaleX(1); } }
+.mo-nav.active { animation: rc-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+@keyframes rc-slide-in-r { from { opacity: 0; transform: translateX(44px); } to { opacity: 1; transform: none; } }

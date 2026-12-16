@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Link, Outlet } from 'react-router-dom'
+import { NavLink, Link, Outlet, useLocation } from 'react-router-dom'
 import { ArrowLeft, Lock } from 'lucide-react'
 import { useLeague } from '../lib/League.jsx'
 
@@ -9,8 +9,10 @@ const NAV = [['/', 'Home'], ['/table', 'Table'], ['/fixtures', 'Fixtures'], ['/p
 
 export function Layout() {
   const { isDemo, adminPin, lockAdmin } = useLeague()
+  // Keying the page by its path remounts it on every tab change, so its entrance animation plays again.
+  const { pathname } = useLocation()
   const link = ({ isActive }) =>
-    `inline-flex items-center px-3 h-11 text-[15px] tracking-[0.08em] whitespace-nowrap ${isActive ? 'bg-ink text-brand' : 'text-ink hover:bg-white/10'}`
+    `mo-nav inline-flex items-center px-3 h-11 text-[15px] tracking-[0.08em] whitespace-nowrap ${isActive ? 'active bg-ink text-brand' : 'text-ink hover:bg-white/10'}`
   return (
     <div className="min-h-screen flex flex-col">
       <header className="bg-brand">
@@ -18,7 +20,7 @@ export function Layout() {
           <Link to="/" className="display text-[24px] leading-none tracking-wide text-ink flex items-center">Overnight League</Link>
           <div className="flex items-center gap-2">
             {adminPin && <button onClick={lockAdmin} className="label !text-ink flex items-center gap-1 px-2"><Lock {...ic} /> Lock admin</button>}
-            <Link to="/submit" className="display bg-lime text-bg px-4 h-11 inline-flex items-center rounded-[6px] tracking-[0.08em] text-[15px]">Submit score</Link>
+            <Link to="/submit" className="mo-breathe display bg-lime text-bg px-4 h-11 inline-flex items-center rounded-[6px] tracking-[0.08em] text-[15px]">Submit score</Link>
           </div>
         </div>
         {/* Nav scrolls sideways on a phone */}
@@ -32,7 +34,7 @@ export function Layout() {
           </div>
         </nav>
       </header>
-      <main className="flex-1 mx-auto w-full max-w-[1280px] px-4 py-6">
+      <main key={pathname.split('/')[1]} className="mo-page flex-1 mx-auto w-full max-w-[1280px] px-4 py-6">
         <Outlet />
       </main>
       <footer className="border-t border-line text-ink-muted text-[13px] py-4 text-center">
@@ -45,7 +47,7 @@ export function Layout() {
 export function PageTitle({ title, sub }) {
   return (
     <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-      <h1 className="display text-[40px] leading-[44px]">{title}</h1>
+      <h1 className="display text-[40px] leading-[44px]"><span className="mo-title"><span>{title}</span></span></h1>
       {sub && <p className="label">{sub}</p>}
     </div>
   )
@@ -63,9 +65,9 @@ export function BackBar({ title, to = '/' }) {
 /** A card with an optional blue band header. Hairline border, no shadow. */
 export function Card({ title, right, children, className = '', pad = true }) {
   return (
-    <section className={`bg-surface border border-line rounded-[6px] overflow-hidden ${className}`}>
+    <section className={`mo-card bg-surface border border-line rounded-[6px] overflow-hidden ${className}`}>
       {title && (
-        <div className="bg-brand px-4 min-h-10 py-1.5 flex items-center justify-between gap-3">
+        <div className="mo-head bg-brand px-4 min-h-10 py-1.5 flex items-center justify-between gap-3">
           <h2 className="display text-[18px] tracking-[0.08em]">{title}</h2>
           {right && <span className="label !text-ink shrink-0 whitespace-nowrap">{right}</span>}
         </div>
@@ -82,7 +84,7 @@ export function FormPills({ form }) {
   return (
     <span className="inline-flex gap-1">
       {form.map((r, i) => (
-        <span key={i} className={`display inline-flex items-center justify-center w-6 h-6 rounded-[2px] text-[13px] ${PILL[r]}`}>{r}</span>
+        <span key={i} className={`mo-pop display inline-flex items-center justify-center w-6 h-6 rounded-[2px] text-[13px] ${PILL[r]}`} style={{ '--d': `${0.5 + i * 0.07}s` }}>{r}</span>
       ))}
     </span>
   )
@@ -127,9 +129,9 @@ export function Field({ label, children }) {
 export function ScoreStrip({ home, away, hg, ag }) {
   return (
     <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6">
-      <p className="display text-[20px] sm:text-[28px] text-right truncate">{home}</p>
-      <p className="display text-[40px] sm:text-[56px] leading-[56px] bg-black text-lime px-4 sm:px-6 rounded-none">{hg} – {ag}</p>
-      <p className="display text-[20px] sm:text-[28px] truncate">{away}</p>
+      <p className="rc-slide-in display text-[20px] sm:text-[28px] text-right truncate" style={{ '--d': '0.2s' }}>{home}</p>
+      <p className="rc-slam display text-[40px] sm:text-[56px] leading-[56px] bg-black text-lime px-4 sm:px-6 rounded-none" style={{ '--d': '0.35s' }}>{hg} – {ag}</p>
+      <p className="mo-row display text-[20px] sm:text-[28px] truncate" style={{ '--d': '0.2s', animationName: 'rc-slide-in-r' }}>{away}</p>
     </div>
   )
 }
