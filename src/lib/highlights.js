@@ -2,15 +2,15 @@
 // Pure and framework-free. The reader's output is untrusted: every number is clamped and checked here,
 // because the AI can misread a small digit and a wrong goal minute would hand out a wrong award.
 
-const STAT_KEYS = ['possession', 'shots', 'shotsOnTarget', 'passes', 'tackles', 'dribbles', 'fouls', 'corners', 'saves', 'xg']
-export const STAT_LABELS = { possession: 'Possession', shots: 'Shots', shotsOnTarget: 'Shots on target', passes: 'Passes', tackles: 'Tackles', dribbles: 'Dribbles', fouls: 'Fouls', corners: 'Corners', saves: 'Saves', xg: 'Expected goals' }
+const STAT_KEYS = ['possession', 'shots', 'shotsOnTarget', 'passes', 'tackles', 'tacklesWon', 'dribbles', 'interceptions', 'fouls', 'offsides', 'corners', 'saves', 'xg', 'dribbleSuccess', 'shotAccuracy', 'passAccuracy']
+export const STAT_LABELS = { possession: 'Possession', shots: 'Shots', shotsOnTarget: 'Shots on target', passes: 'Passes', tackles: 'Tackles', tacklesWon: 'Tackles won', dribbles: 'Dribbles', interceptions: 'Interceptions', fouls: 'Fouls', offsides: 'Offsides', corners: 'Corners', saves: 'Saves', xg: 'Expected goals', dribbleSuccess: 'Dribble success', shotAccuracy: 'Shot accuracy', passAccuracy: 'Pass accuracy' }
 const num = (v, max) => (Number.isFinite(Number(v)) && v !== null && v !== '' && Number(v) >= 0 && Number(v) <= max ? Number(v) : null)
 
 /** Clean one side's stats object: only known keys, only sane numbers. */
 function cleanSide(raw) {
   const out = {}
   for (const k of STAT_KEYS) {
-    const v = num(raw?.[k], k === 'possession' ? 100 : k === 'xg' ? 15 : 999)
+    const v = num(raw?.[k], ['possession', 'dribbleSuccess', 'shotAccuracy', 'passAccuracy'].includes(k) ? 100 : k === 'xg' ? 15 : 999)
     if (v !== null) out[k] = v
   }
   return out
@@ -37,6 +37,10 @@ export function readingToStats(reading, { swap = false } = {}) {
   if (goals.length && !timelineOk && hg !== null) warnings.push('The goal times do not add up to the score, so they were not saved. Check the picture or type the score.')
   const home = cleanSide(reading.stats?.[homeSide]), away = cleanSide(reading.stats?.[awaySide])
   if (home.possession != null && away.possession != null && Math.abs(home.possession + away.possession - 100) > 3) warnings.push('Possession does not add up to 100%.')
+  for (const [name, side] of [['home', home], ['away', away]]) {
+    if (side.shotsOnTarget != null && side.shots != null && side.shotsOnTarget > side.shots) { warnings.push(`${name === 'home' ? 'Home' : 'Away'} shots on target is more than shots, so shots were dropped. Check the picture.`); delete side.shots; delete side.shotsOnTarget }
+    if (side.tacklesWon != null && side.tackles != null && side.tacklesWon > side.tackles) { warnings.push(`${name === 'home' ? 'Home' : 'Away'} tackles won is more than tackles, so both were dropped.`); delete side.tackles; delete side.tacklesWon }
+  }
   const hasStats = Object.keys(home).length + Object.keys(away).length > 0
   const stats = (timelineOk && goals.length) || hasStats
     ? { goals: timelineOk ? goals : [], home, away, confidence: reading.confidence || null }
