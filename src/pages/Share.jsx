@@ -7,6 +7,7 @@ import { computeBadges, trashTalk } from '../lib/fun.js'
 import { allGames, headToHead } from '../lib/matchStats.js'
 import { FACT_KINDS, computeFacts } from '../lib/facts.js'
 import { FORMATS, loadFonts, renderCard } from '../lib/cards.js'
+import { makeZip } from '../lib/zip.js'
 import { Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
 const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know']]
@@ -25,6 +26,7 @@ export default function Share() {
   const [factId, setFactId] = useState(params.get('fact') || '')
   const [blob, setBlob] = useState(null)
   const [msg, setMsg] = useState('')
+  const [zipping, setZipping] = useState(0) // how many fact cards are drawn so far, 0 when idle
   const canvasRef = useRef(null)
 
   const choices = useMemo(() => (awards ? awardChoices(awards) : []), [awards])
@@ -133,6 +135,30 @@ export default function Share() {
       else { download(); setMsg('Sharing is not available here, so the card was downloaded.') }
     } catch (e) { if (e.name !== 'AbortError') setMsg('Could not share. Use Download instead.') }
   }
+  // Draw every fact card on a spare canvas, one at a time, and hand them over as a single zip.
+  const downloadAll = async () => {
+    if (!facts.length || zipping) return
+    setMsg(''); setZipping(1)
+    try {
+      await loadFonts()
+      const spare = document.createElement('canvas')
+      const slug = (t) => t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
+      const files = []
+      for (let i = 0; i < facts.length; i++) {
+        const f = facts[i]
+        renderCard(spare, 'fact', { season: 'All seasons', kicker: FACT_KINDS[f.kind], big: f.big, label: f.label, text: f.text }, format)
+        const png = await new Promise((res) => spare.toBlob(res, 'image/png'))
+        files.push({ name: `${String(i + 1).padStart(2, '0')}-${slug(`${f.tag} ${f.big} ${f.label}`)}.png`, data: new Uint8Array(await png.arrayBuffer()) })
+        setZipping(i + 1)
+        await new Promise((r) => setTimeout(r)) // let the button's counter repaint between cards
+      }
+      const url = URL.createObjectURL(makeZip(files))
+      const a = document.createElement('a'); a.href = url; a.download = `overnight-league-did-you-know-${format}.zip`; a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 5000)
+      setMsg(`Downloaded ${files.length} cards as a zip.`)
+    } catch { setMsg('Could not make the zip. Try again, or download cards one at a time.') }
+    setZipping(0)
+  }
   const pick = (k) => { setKind(k); setParams({ card: k }) }
   const slots = [...new Set(data.matches.map((m) => m.slot))]
   const emptyText = { result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.', slotresults: 'No slot has been played yet.', profile: '', titlerace: '', titlepick: 'Nobody has made a title pick yet.', champion: 'The Champion card is available once the admin finishes the season.', h2h: history ? 'Pick two players who have met. If they never have, there is nothing to show yet.' : 'Loading history…', fact: history ? 'No facts yet.' : 'Loading history…' }[kind]
@@ -182,7 +208,10 @@ export default function Share() {
                     ))}
                   </select>
                 </Field>
-                <button className={`${btnSecondary} mt-2`} onClick={() => setFactId(facts[Math.floor(Math.random() * facts.length)].id)}>Surprise me</button>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  <button className={btnSecondary} onClick={() => setFactId(facts[Math.floor(Math.random() * facts.length)].id)}>Surprise me</button>
+                  <button className={`${btnSecondary} gap-2`} onClick={downloadAll} disabled={Boolean(zipping)}><Download size={20} strokeWidth={1.75} /> {zipping ? `Drawing ${zipping} of ${facts.length}…` : `Download all ${facts.length} (zip)`}</button>
+                </div>
               </>
             )}
             {(kind === 'preview' || kind === 'slotresults') && (
