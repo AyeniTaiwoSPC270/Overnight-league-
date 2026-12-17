@@ -6,9 +6,10 @@
 // cannot spend your credit by calling this URL.
 
 const MODEL = process.env.HIGHLIGHTS_MODEL || 'claude-sonnet-5-5'
-// Free models are often rate-limited upstream (a shared pool), so we try several in turn. Tested on a real
-// photo: nemotron-3.5-super-vl read it correctly (slowly, about 13 s); both Gemma models were 429 at the time.
-const OR_MODELS = [process.env.OPENROUTER_MODEL, 'nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'].filter(Boolean)
+// Tried in turn: a model that is rate-limited, out of credit or answers without JSON falls through to the next.
+// Tested on three mock screens and one real photo: qwen4-35b-a3b (paid, about $0.0001 a picture, 2-3 s) and
+// nemotron-3.5-super-vl (free, about 11 s) read everything correctly; the free Gemma models were 429 at the time.
+const OR_MODELS = [process.env.OPENROUTER_MODEL, 'qwen/qwen4-35b-a3b', 'nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'].filter(Boolean)
 
 // A slow free model can take 15 s or more; Vercel's default limit is 10 s.
 export const config = { maxDuration: 60 }
@@ -51,7 +52,7 @@ export default async function handler(req, res) {
     for (const model of OR_MODELS) {
       const ai = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${orKey}` },
-        body: JSON.stringify({ model, max_tokens: 1200, temperature: 0, messages: [{ role: 'user', content: [
+        body: JSON.stringify({ model, max_tokens: 3000, temperature: 0, messages: [{ role: 'user', content: [
           { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } },
           { type: 'text', text: PROMPT },
         ] }] }),
