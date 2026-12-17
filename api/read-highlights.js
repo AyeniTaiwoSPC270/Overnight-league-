@@ -1,0 +1,58 @@
+// Vercel serverless function: reads a post-match "highlights" screenshot with Claude vision and returns the
+// score, goal times and match stats as JSON. It never writes to the database and holds no database key.
+// Needs one env var on Vercel: ANTHROPIC_API_KEY. Optional: HIGHLIGHTS_MODEL.
+// A valid player PIN is required first (checked through the public verify_player function), so a stranger
+// cannot spend your credit by calling this URL.
+
+const MODEL = process.env.HIGHLIGHTS_MODEL || 'claude-sonnet-5-5'
+const MAX_B64 = 1_500_000 // about 1.1 MB of JPEG, the browser shrinks every picture well below this
+
+const PROMPT = `This is a screenshot of an EA SPORTS FC / FIFA post-match screen (match highlights or match stats).
+Read it and reply with ONLY one JSON object, no prose, in this exact shape:
+{
+ "left":  {"team": string|null, "goals": number|null},
+ "right": {"team": string|null, "goals": number|null},
+ "scorers": [{"side": "left"|"right", "minute": number, "player": string|null, "ownGoal": boolean}],
+ "stats": {
+   "left":  {"possession": number|null, "shots": number|null, "shotsOnTarget": number|null, "passes": number|null, "tackles": number|null, "dribbles": number|null, "fouls": number|null, "corners": number|null, "saves": number|null, "xg": number|null},
+   "right": {same keys}
+ },
+ "confidence": "high"|"medium"|"low"
+}
+Rules: the left/right side is where the team is drawn on screen. A goal minute like 45+2 is 47. Use null for anything you cannot read; never guess. Possession is a percentage number. An own goal counts for the side that benefits and the side is the team credited with the goal. If this is not a football match screen, return {"error":"not a match screen"}.`
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store')
+  if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' })
+  const key = process.env.ANTHROPIC_API_KEY
+  if (!key) return res.status(503).json({ error: 'The screenshot reader is not switched on yet. Type the score instead.' })
+  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}
+  const { playerId, pin, image } = body
+  if (!playerId || !pin || typeof image !== 'string' || image.length > MAX_B64) return res.status(400).json({ error: 'Missing or oversized picture.' })
+
+  // Check the PIN with the public key; the same function the site itself calls.
+  const url = process.env.VITE_SUPABASE_URL, anon = process.env.VITE_SUPABASE_ANON_KEY
+  if (!url || !anon) return res.status(503).json({ error: 'Server is not configured.' })
+  const who = await fetch(`${url}/rest/v1/rpc/verify_player`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${anon}` },
+    body: JSON.stringify({ p_player: playerId, p_pin: pin }),
+  }).then((r) => r.json()).catch(() => null)
+  if (!who?.ok) return res.status(401).json({ error: who?.error || 'Wrong PIN' })
+
+  const ai = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({
+      model: MODEL, max_tokens: 1200,
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } },
+        { type: 'text', text: PROMPT },
+      ] }],
+    }),
+  }).then((r) => r.json()).catch(() => null)
+
+  const text = ai?.content?.find((c) => c.type === 'text')?.text || ''
+  const match = text.match(/\{[\s\S]*\}/)
+  if (!match) return res.status(502).json({ error: 'Could not read that picture. Try a clearer screenshot or type the score.' })
+  try { return res.status(200).json({ reading: JSON.parse(match[0]) }) } catch { return res.status(502).json({ error: 'The reader gave an unreadable answer. Try again.' }) }
+}

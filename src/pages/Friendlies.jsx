@@ -7,6 +7,8 @@ import { computeTable } from '../lib/stats.js'
 import { Card, Field, Loading, btnPrimary, inputCls } from '../components/ui.jsx'
 import LeagueTable from '../components/LeagueTable.jsx'
 import Matchup from '../components/Matchup.jsx'
+import HighlightsUpload from '../components/HighlightsUpload.jsx'
+import { statsMatchScore } from '../lib/highlights.js'
 import FriendlyList from '../components/FriendlyList.jsx'
 
 /** One waiting friendly with its own PIN box: the opponent confirms or rejects, the sender cancels. */
@@ -43,6 +45,8 @@ export default function Friendlies() {
   const [pin, setPin] = useState('')
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [shot, setShot] = useState(null)
+  const [shotKey, setShotKey] = useState(0)
   const [a, setA] = useState('')
   const [b, setB] = useState('')
 
@@ -61,9 +65,12 @@ export default function Friendlies() {
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setMsg(null)
     try {
-      await actions.friendlySubmit({ playerId: me, pin, opponentId: opp, myGoals: Number(mine), theirGoals: Number(theirs) })
+      const imagePath = shot?.blob ? await actions.uploadHighlight(shot.blob) : null
+      // Stats are stored with the submitter as "home", so they only stay if the typed score still agrees with them.
+      const keep = shot?.stats && statsMatchScore(shot.stats, Number(mine), Number(theirs))
+      await actions.friendlySubmit({ playerId: me, pin, opponentId: opp, myGoals: Number(mine), theirGoals: Number(theirs), stats: keep ? shot.stats : null, imagePath: keep ? imagePath : null })
       setMsg({ ok: true, text: `Logged. ${nameOf(opp)} now needs to confirm it with their PIN.` })
-      setMine(''); setTheirs(''); setPin('')
+      setMine(''); setTheirs(''); setPin(''); setShot(null); setShotKey((k) => k + 1)
     } catch (err) { setMsg({ ok: false, text: err.message }) } finally { setBusy(false) }
   }
 
@@ -83,6 +90,8 @@ export default function Friendlies() {
               <Field label="Their goals"><input className={inputCls} type="number" min="0" max="30" inputMode="numeric" value={theirs} onChange={(e) => setTheirs(e.target.value)} /></Field>
             </div>
             <Field label="My PIN"><input className={inputCls} type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
+            <HighlightsUpload key={shotKey} playerId={me} pin={pin} uploaderIsHome
+              onResult={(r) => { setShot(r); if (r.hg != null && r.ag != null) { setMine(String(r.hg)); setTheirs(String(r.ag)) } }} onClear={() => setShot(null)} />
             <button className={btnPrimary} disabled={!ready || busy}>{busy ? 'Logging…' : 'Log friendly'}</button>
           </form>
           {msg && <p role="status" className={`mt-3 ${msg.ok ? 'text-lime' : 'text-red-400'}`}>{msg.text}</p>}

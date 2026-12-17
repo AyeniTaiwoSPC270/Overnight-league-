@@ -5,12 +5,13 @@ import { useLeague } from '../lib/League.jsx'
 import { awardChoices } from '../lib/awardList.js'
 import { computeBadges, trashTalk } from '../lib/fun.js'
 import { allGames, headToHead } from '../lib/matchStats.js'
+import { STAT_LABELS, timeline as buildTimeline, statsMatchScore } from '../lib/highlights.js'
 import { FACT_KINDS, computeFacts } from '../lib/facts.js'
 import { FORMATS, loadFonts, renderCard } from '../lib/cards.js'
 import { makeZip } from '../lib/zip.js'
 import { Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know'], ['friendly', 'Friendly']]
+const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know'], ['friendly', 'Friendly'], ['timeline', 'Goal timeline'], ['matchstats', 'Match stats']]
 
 export default function Share() {
   const { data, table, finals, awards, ratings, titleRace, nameOf, history, error } = useLeague()
@@ -25,6 +26,7 @@ export default function Share() {
   const [pb, setPb] = useState(params.get('b') || '')
   const [factId, setFactId] = useState(params.get('fact') || '')
   const [friendlyId, setFriendlyId] = useState(params.get('friendly') || '')
+  const withHighlights = useMemo(() => (data?.matches || []).filter((m) => m.status === 'final' && m.stats && statsMatchScore(m.stats, m.hg, m.ag)), [data])
   const confirmedFriendlies = useMemo(() => (data?.friendlies || []).filter((f) => f.status === 'confirmed'), [data])
   const [blob, setBlob] = useState(null)
   const [msg, setMsg] = useState('')
@@ -46,6 +48,14 @@ export default function Share() {
       const m = finals.find((x) => x.id === matchId) || latest
       if (!m) return null
       return { season, label: `Full time · Match ${m.no} · Slot ${m.slot}`, home: nameOf(m.home), away: nameOf(m.away), hg: m.hg, ag: m.ag, homeClub: m.homeClub, awayClub: m.awayClub }
+    }
+    if (kind === 'timeline' || kind === 'matchstats') {
+      const m = withHighlights.find((x) => x.id === matchId) || withHighlights[withHighlights.length - 1]
+      if (!m) return null
+      const base = { season, label: `Full time · Match ${m.no} · Slot ${m.slot}`, home: nameOf(m.home), away: nameOf(m.away), hg: m.hg, ag: m.ag }
+      if (kind === 'timeline') return m.stats.goals?.length ? { ...base, goals: buildTimeline(m.stats) } : null
+      const keys = Object.keys(STAT_LABELS).filter((k) => m.stats.home?.[k] != null && m.stats.away?.[k] != null)
+      return keys.length ? { ...base, statRows: keys.map((k) => ({ label: STAT_LABELS[k], h: m.stats.home[k], a: m.stats.away[k], suffix: k === 'possession' ? '%' : '' })) } : null
     }
     if (kind === 'friendly') {
       const f = confirmedFriendlies.find((x) => x.id === friendlyId) || confirmedFriendlies[0]
@@ -110,7 +120,7 @@ export default function Share() {
     }
     const a = choices.find((c) => c.id === awardId) || choices[0]
     return a ? { season, kicker: a.kicker, title: a.title, name: a.name, detail: a.detail, what: a.what } : null
-  }, [data, table, finals, latest, kind, matchId, slot, nextSlot, awardId, playerId, choices, ratings, titleRace, nameOf, history, pa, pb, factId, facts, confirmedFriendlies, friendlyId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, table, finals, latest, kind, matchId, slot, nextSlot, awardId, playerId, choices, ratings, titleRace, nameOf, history, pa, pb, factId, facts, confirmedFriendlies, friendlyId, withHighlights]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!card || !canvasRef.current) { setBlob(null); return }
@@ -167,7 +177,7 @@ export default function Share() {
   }
   const pick = (k) => { setKind(k); setParams({ card: k }) }
   const slots = [...new Set(data.matches.map((m) => m.slot))]
-  const emptyText = { friendly: 'No confirmed friendlies yet.', result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.', slotresults: 'No slot has been played yet.', profile: '', titlerace: '', titlepick: 'Nobody has made a title pick yet.', champion: 'The Champion card is available once the admin finishes the season.', h2h: history ? 'Pick two players who have met. If they never have, there is nothing to show yet.' : 'Loading history…', fact: history ? 'No facts yet.' : 'Loading history…' }[kind]
+  const emptyText = { timeline: 'No match has a screenshot with goal times yet.', matchstats: 'No match has a screenshot with stats yet.', friendly: 'No confirmed friendlies yet.', result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.', slotresults: 'No slot has been played yet.', profile: '', titlerace: '', titlepick: 'Nobody has made a title pick yet.', champion: 'The Champion card is available once the admin finishes the season.', h2h: history ? 'Pick two players who have met. If they never have, there is nothing to show yet.' : 'Loading history…', fact: history ? 'No facts yet.' : 'Loading history…' }[kind]
 
   return (
     <>
@@ -184,6 +194,13 @@ export default function Share() {
               <Field label="Match">
                 <select className={inputCls} value={matchId || latest?.id || ''} onChange={(e) => setMatchId(e.target.value)}>
                   {[...finals].sort((a, b) => b.no - a.no).map((m) => <option key={m.id} value={m.id}>#{m.no} · {nameOf(m.home)} {m.hg}–{m.ag} {nameOf(m.away)}</option>)}
+                </select>
+              </Field>
+            )}
+            {(kind === 'timeline' || kind === 'matchstats') && withHighlights.length > 0 && (
+              <Field label="Match">
+                <select className={inputCls} value={matchId || withHighlights[withHighlights.length - 1].id} onChange={(e) => setMatchId(e.target.value)}>
+                  {[...withHighlights].sort((a, b) => b.no - a.no).map((m) => <option key={m.id} value={m.id}>#{m.no} · {nameOf(m.home)} {m.hg}–{m.ag} {nameOf(m.away)}</option>)}
                 </select>
               </Field>
             )}

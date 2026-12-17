@@ -73,6 +73,7 @@ export function LeagueProvider({ children }) {
       setSlotStarted: act(store.setSlotStarted), submitPrediction: act(store.submitPrediction), setTitlePick: act(store.setTitlePick), placeBet: act(store.placeBet), publishOdds: act(store.publishOdds),
       addPlayer: act(store.addPlayer), addSlot: act(store.addSlot), addCycle: act(store.addCycle), removeSlot: act(store.removeSlot), finishSeason: act(store.finishSeason), deleteSeason: act(store.deleteSeason), createSeason: act(store.createSeason),
       friendlySubmit: act(store.friendlySubmit), friendlyConfirm: act(store.friendlyConfirm), friendlyDrop: act(store.friendlyDrop), friendlyDelete: act(store.friendlyDelete),
+      uploadHighlight: store.uploadHighlight, readHighlights: store.readHighlights,
       myPredictions: store.myPredictions, adminPredictions: store.adminPredictions,
     },
   }), [data, error, derived, history, historyError, adminPin, refresh, act])

@@ -94,3 +94,12 @@ All three phases are built. Not built: the prize pool (deliberately kept off the
 ## Friendlies
 
 `/friendlies` is for casual games outside the league. One player logs the score with their PIN and the opponent confirms it with theirs (`friendly_submit` / `friendly_confirm`). Only confirmed games count. They have their own table and head-to-head, and are never mixed into league matches, odds, awards, recaps or facts. Admins can delete any friendly. Migration: `supabase/migrations/20261218_friendlies.sql`.
+
+## Match highlights (screenshot stats)
+
+When submitting a league score or a friendly, a player can upload the post-match highlights screenshot. `api/read-highlights.js` (a Vercel function) asks Claude vision to read the score, goal times and match stats; the player checks them and sends as normal. The league still needs admin approval and a friendly still needs the opponent's confirmation; the stats and picture are copied onto the match only when it is approved (editing the score drops the goal times, because they would no longer add up).
+
+- **Needs** `ANTHROPIC_API_KEY` in the Vercel project's environment variables (optional `HIGHLIGHTS_MODEL`). Without it the upload says the reader is off and the player types the score as before. The endpoint checks the player's PIN first, so strangers cannot spend credit.
+- Pictures are shrunk in the browser to under 1 MB and stored in the public `highlights` bucket. `src/lib/highlights.js` clamps everything the AI returns and drops a goal timeline that does not match the score.
+- `/stats` shows the awards built from it (quickest goal, bottler, comeback king, late goals, per-game stats); the match page shows the timeline, stat bars and picture; Share has Goal timeline and Match stats cards. League games only: friendlies keep their screenshots but feed no award.
+- Migration: `supabase/migrations/20261219_highlights.sql`.

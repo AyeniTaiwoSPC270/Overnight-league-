@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { oddsFromResults } from '../lib/odds.js'
+import GameStatsView from '../components/GameStatsView.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
 const TABS = ['Approvals', 'Results', 'Predictions', 'Bets', 'Players', 'Slots', 'Fixtures', 'Seasons']
@@ -29,6 +30,7 @@ function Approvals() {
         return (
           <Card key={s.id} title={`Match ${m.no} · Slot ${m.slot}`} right={<Badge kind="pending">Pending</Badge>}>
             <p className="mb-2">{nameOf(m.home)} <span className="display text-[28px] text-lime px-2">{ed ? `${ed.hg} – ${ed.ag}` : `${s.hg} – ${s.ag}`}</span> {nameOf(m.away)}</p>
+            {(s.stats || s.imagePath) && <div className="mb-3"><GameStatsView stats={s.stats} imagePath={s.imagePath} hg={s.hg} ag={s.ag} homeName={nameOf(m.home)} awayName={nameOf(m.away)} /><p className="text-[13px] text-ink-muted mt-1">Check the picture against the score before approving. Editing the score drops the goal times.</p></div>}
             <p className="text-[13px] text-ink-muted mb-3">Sent by {nameOf(s.by)}{s.homeClub || s.awayClub ? ` · ${s.homeClub ?? '?'} v ${s.awayClub ?? '?'}` : ''}</p>
             {ed && (
               <div className="flex gap-2 mb-3">

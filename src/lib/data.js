@@ -22,6 +22,8 @@ const byId_ = (ms) => new Map(ms.map((m) => [m.id, m]))
 const URL = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
 export const isDemo = !URL || !KEY
+/** Public address of a stored highlights picture. */
+export const highlightUrl = (path) => (path && URL ? `${URL}/storage/v1/object/public/highlights/${path}` : null)
 
 // ---------------------------------------------------------------- Supabase
 function makeSupabaseStore() {
@@ -66,16 +68,16 @@ function makeSupabaseStore() {
           home: byEntry.get(m.home_entry_id), away: byEntry.get(m.away_entry_id),
           homeEntry: m.home_entry_id, awayEntry: m.away_entry_id,
           hg: m.home_goals, ag: m.away_goals, homeClub: m.home_club, awayClub: m.away_club,
-          status: m.status, approvedAt: m.approved_at,
+          status: m.status, approvedAt: m.approved_at, stats: m.stats, imagePath: m.image_path,
         })),
-        submissions: subs.map((s) => ({ id: s.id, matchId: s.match_id, hg: s.home_goals, ag: s.away_goals, homeClub: s.home_club, awayClub: s.away_club, by: s.submitted_by, createdAt: s.created_at })),
+        submissions: subs.map((s) => ({ id: s.id, matchId: s.match_id, hg: s.home_goals, ag: s.away_goals, homeClub: s.home_club, awayClub: s.away_club, by: s.submitted_by, createdAt: s.created_at, stats: s.stats, imagePath: s.image_path })),
         slots: slots.map((s) => ({ slot: s.slot_no, startedAt: s.started_at })),
         predictions: preds.map((x) => ({ id: x.id, matchId: x.match_id, playerId: x.player_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
         titlePicks: picks.map((x) => ({ playerId: x.player_id, pickId: x.pick_id })),
         odds: oddsRows.map((o) => ({ matchId: o.match_id, home: Number(o.home), draw: Number(o.draw), away: Number(o.away), line: Number(o.line), over: Number(o.over), under: Number(o.under) })),
         slips: slipRows.map((x) => ({ id: x.id, playerId: x.player_id, stake: x.stake, totalOdds: Number(x.total_odds), placedAt: x.placed_at,
           legs: x.legs.map((l) => ({ matchId: l.match_id, market: l.market, pick: l.pick, odds: Number(l.odds), line: l.line == null ? null : Number(l.line) })) })),
-        friendlies: friendlyRows.map((f) => ({ id: f.id, home: f.home_id, away: f.away_id, hg: f.home_goals, ag: f.away_goals, status: f.status, createdAt: f.created_at })),
+        friendlies: friendlyRows.map((f) => ({ id: f.id, home: f.home_id, away: f.away_id, hg: f.home_goals, ag: f.away_goals, status: f.status, createdAt: f.created_at, stats: f.stats, imagePath: f.image_path })),
         allPlayers: everyone, seasons, config: { predictOwnMatch: (cfg.find((c) => c.key === 'predict_own_match')?.value ?? 'true') === 'true' },
       }
     },
@@ -84,7 +86,7 @@ function makeSupabaseStore() {
       const [seasons, entries, matches, preds] = await Promise.all([
         sb.from('seasons').select('id,name,status,created_at').order('created_at').then(must),
         sb.from('entries').select('id,season_id,player:players(id,name)').then(must),
-        sb.from('matches').select('id,season_id,match_no,slot,cycle,home_entry_id,away_entry_id,home_goals,away_goals').eq('status', 'final').then(must),
+        sb.from('matches').select('id,season_id,match_no,slot,cycle,home_entry_id,away_entry_id,home_goals,away_goals,stats,image_path').eq('status', 'final').then(must),
         sb.from('predictions').select('player_id,match_id,home_goals,away_goals,points,match:matches!inner(season_id)').then(must),
       ])
       const entry = new Map(entries.map((e) => [e.id, e]))
@@ -94,7 +96,7 @@ function makeSupabaseStore() {
           .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
         matches: matches.filter((m) => m.season_id === season.id).map((m) => ({
           id: m.id, no: m.match_no, slot: m.slot, cycle: m.cycle,
-          home: entry.get(m.home_entry_id).player.id, away: entry.get(m.away_entry_id).player.id, hg: m.home_goals, ag: m.away_goals,
+          home: entry.get(m.home_entry_id).player.id, away: entry.get(m.away_entry_id).player.id, hg: m.home_goals, ag: m.away_goals, stats: m.stats, imagePath: m.image_path,
         })),
         predictions: preds.filter((x) => x.match.season_id === season.id).map((x) => ({ playerId: x.player_id, matchId: x.match_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
       }))
@@ -107,11 +109,24 @@ function makeSupabaseStore() {
       return () => sb.removeChannel(ch)
     },
     verifyAdmin: (pin) => rpc('verify_admin', { p_pin: pin }),
-    friendlySubmit: (a) => rpc('friendly_submit', { p_player: a.playerId, p_pin: a.pin, p_opponent: a.opponentId, p_my_goals: a.myGoals, p_their_goals: a.theirGoals }),
+    // Highlights: the picture goes to the public `highlights` bucket; the reader endpoint (api/read-highlights.js) never stores it.
+    async uploadHighlight(blob) {
+      const path = `${crypto.randomUUID()}.jpg`
+      const { error } = await sb.storage.from('highlights').upload(path, blob, { contentType: 'image/jpeg' })
+      if (error) throw new Error(error.message)
+      return path
+    },
+    async readHighlights(playerId, pin, base64) {
+      const r = await fetch('/api/read-highlights', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playerId, pin, image: base64 }) })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'The screenshot reader is not available right now. Type the score instead.')
+      return j.reading
+    },
+    friendlySubmit: (a) => rpc('friendly_submit', { p_player: a.playerId, p_pin: a.pin, p_opponent: a.opponentId, p_my_goals: a.myGoals, p_their_goals: a.theirGoals, p_stats: a.stats || null, p_image: a.imagePath || null }),
     friendlyConfirm: (id, playerId, pin) => rpc('friendly_confirm', { p_id: id, p_player: playerId, p_pin: pin }),
     friendlyDrop: (id, playerId, pin) => rpc('friendly_drop', { p_id: id, p_player: playerId, p_pin: pin }),
     friendlyDelete: (id, adminPin) => rpc('friendly_admin_delete', { p_id: id, p_admin_pin: adminPin }),
-    submitScore: (a) => rpc('submit_score', { p_match: a.matchId, p_player: a.playerId, p_pin: a.pin, p_hg: a.hg, p_ag: a.ag, p_home_club: a.homeClub || null, p_away_club: a.awayClub || null }),
+    submitScore: (a) => rpc('submit_score', { p_match: a.matchId, p_player: a.playerId, p_pin: a.pin, p_hg: a.hg, p_ag: a.ag, p_home_club: a.homeClub || null, p_away_club: a.awayClub || null, p_stats: a.stats || null, p_image: a.imagePath || null }),
     approve: (id, pin) => rpc('approve_submission', { p_sub: id, p_admin_pin: pin }),
     editApprove: (id, pin, r) => rpc('edit_and_approve', { p_sub: id, p_admin_pin: pin, p_hg: r.hg, p_ag: r.ag, p_home_club: r.homeClub || null, p_away_club: r.awayClub || null }),
     reject: (id, pin) => rpc('reject_submission', { p_sub: id, p_admin_pin: pin }),
@@ -323,6 +338,8 @@ function makeDemoStore() {
     },
     subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb) },
     async verifyAdmin(pin) { adminOk(pin); return { ok: true } },
+    async uploadHighlight() { return null },
+    async readHighlights() { throw new Error('Reading screenshots needs the live site. Type the score instead.') },
     async friendlySubmit(a) {
       if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
       if (!a.opponentId || a.opponentId === a.playerId) throw new Error('Pick an opponent who is not you.')

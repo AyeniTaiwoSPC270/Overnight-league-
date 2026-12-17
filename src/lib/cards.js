@@ -473,6 +473,53 @@ function drawH2H(ctx, W, H, d) {
   })
 }
 
+// ---------------------------------------------------------------- highlights: goal timeline and match stats
+// d: { season, label, home, away, hg, ag, goals: [{side, minute, player, own, h, a}], statRows: [{label, h, a, suffix}] }
+function scoreHeader(ctx, W, top, tall, d) {
+  label(ctx, d.label, W / 2, top + (tall ? 70 : 50), 'center', tall ? 36 : 30)
+  const half = (W - 120) / 2 - 150, y = top + (tall ? 190 : 140)
+  for (const [name, x, align] of [[d.home, 60, 'left'], [d.away, W - 60, 'right']]) {
+    const sz = fit(ctx, name.toUpperCase(), disp(800), tall ? 76 : 62, half)
+    text(ctx, name.toUpperCase(), x, y, { font: disp(800)(sz), color: C.ink, align, baseline: 'middle', spacing: 1 })
+  }
+  text(ctx, `${d.hg} – ${d.ag}`, W / 2, y, { font: disp(800)(tall ? 150 : 120), color: C.lime, align: 'center', baseline: 'middle' })
+  return y + (tall ? 130 : 100)
+}
+
+function drawTimeline(ctx, W, H, d) {
+  const { top, bottom, tall } = frame(ctx, W, H, d.season)
+  const start = scoreHeader(ctx, W, top, tall, d)
+  const rows = d.goals.slice(0, 10)
+  const rh = rowHeight(bottom - 30 - start, Math.max(rows.length, 1), tall ? 120 : 72)
+  rows.forEach((g, i) => {
+    const y = start + i * rh, cy = y + rh / 2
+    ctx.fillStyle = C.line; ctx.fillRect(60, y, W - 120, 2)
+    text(ctx, `${g.minute}'`, 60, cy, { font: disp(800)(Math.min(60, rh - 14)), color: C.lime, baseline: 'middle' })
+    const who = `${g.side === 'home' ? d.home : d.away}${g.player ? ` · ${g.player}` : ''}${g.own ? ' (OG)' : ''}`
+    const ws = fit(ctx, who.toUpperCase(), disp(700), Math.min(46, rh - 18), W - 120 - 440, 18)
+    text(ctx, who.toUpperCase(), 200, cy, { font: disp(700)(ws), color: C.ink, baseline: 'middle', spacing: 1 })
+    text(ctx, `${g.h} – ${g.a}`, W - 60, cy, { font: disp(800)(Math.min(54, rh - 14)), color: C.ink, align: 'right', baseline: 'middle' })
+  })
+}
+
+function drawMatchStats(ctx, W, H, d) {
+  const { top, bottom, tall } = frame(ctx, W, H, d.season)
+  const start = scoreHeader(ctx, W, top, tall, d)
+  const rows = d.statRows.slice(0, 8)
+  const rh = rowHeight(bottom - 30 - start, Math.max(rows.length, 1), tall ? 150 : 96)
+  rows.forEach((r, i) => {
+    const y = start + i * rh, cy = y + rh * 0.42
+    const fmt = (v) => (v == null ? '–' : `${Number.isInteger(v) ? v : v.toFixed(1)}${r.suffix || ''}`)
+    text(ctx, fmt(r.h), 60, cy, { font: disp(800)(Math.min(60, rh * 0.55)), color: r.h > r.a ? C.lime : C.ink, baseline: 'middle' })
+    text(ctx, fmt(r.a), W - 60, cy, { font: disp(800)(Math.min(60, rh * 0.55)), color: r.a > r.h ? C.lime : C.ink, align: 'right', baseline: 'middle' })
+    label(ctx, r.label, W / 2, cy, 'center', tall ? 34 : 28)
+    // Two bars share the width in proportion, so the bigger number visibly owns more of the row.
+    const bx = 60, bw = W - 120, by = y + rh * 0.78, bh = Math.max(8, Math.round(rh * 0.1)), tot = (r.h || 0) + (r.a || 0) || 1
+    ctx.fillStyle = C.raised; ctx.fillRect(bx, by, bw, bh)
+    ctx.fillStyle = C.brightBlue; ctx.fillRect(bx, by, bw * ((r.h || 0) / tot), bh)
+  })
+}
+
 // ---------------------------------------------------------------- did you know
 // d: { season, kicker, big, label, text }
 function wrapLines(ctx, str, maxW, font, maxLines) {
@@ -506,7 +553,7 @@ function drawFact(ctx, W, H, d) {
   lines.forEach((ln, i) => text(ctx, ln, W / 2, y0 + i * lh, { font: body(600)(size), color: C.ink, align: 'center', baseline: 'top' }))
 }
 
-const DRAWERS = { h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, friendly: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
+const DRAWERS = { timeline: drawTimeline, matchstats: drawMatchStats, h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, friendly: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
 
 /** Draw a card onto `canvas`. kind: result | table | preview | award | slide. */
 export function renderCard(canvas, kind, data, format = 'square') {

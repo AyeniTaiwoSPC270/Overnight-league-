@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
+import { statsMatchScore } from '../lib/highlights.js'
+import HighlightsUpload from '../components/HighlightsUpload.jsx'
 import { BackBar, Field, Loading, btnPrimary, inputCls } from '../components/ui.jsx'
 
 export default function Submit() {
@@ -15,6 +17,8 @@ export default function Submit() {
   const [pin, setPin] = useState('')
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [shot, setShot] = useState(null) // { stats, blob } from a screenshot
+  const [shotKey, setShotKey] = useState(0)
 
   const match = useMemo(() => data?.matches.find((m) => m.id === matchId), [data, matchId])
   if (!data || !nameOf) return <Loading error={error} />
@@ -27,9 +31,12 @@ export default function Submit() {
   const send = async (e) => {
     e.preventDefault(); setMsg(null); setBusy(true)
     try {
-      await actions.submitScore({ matchId, playerId, pin, hg: Number(hg), ag: Number(ag), homeClub, awayClub })
+      // The picture is uploaded only now, at send time, and its read stats are dropped if the typed score no longer matches.
+      const imagePath = shot?.blob ? await actions.uploadHighlight(shot.blob) : null
+      const keep = shot?.stats && statsMatchScore(shot.stats, Number(hg), Number(ag))
+      await actions.submitScore({ matchId, playerId, pin, hg: Number(hg), ag: Number(ag), homeClub, awayClub, stats: keep ? shot.stats : null, imagePath: keep ? imagePath : null })
       setMsg({ ok: true, text: `Match ${match.no} sent. It shows as PENDING until the admin approves it.` })
-      setHg(''); setAg(''); setPin('')
+      setHg(''); setAg(''); setPin(''); setShot(null); setShotKey((k) => k + 1)
     } catch (x) { setMsg({ ok: false, text: x.message }) } finally { setBusy(false) }
   }
   const scoreCls = 'w-full h-16 bg-bg border border-line rounded-[6px] text-center display text-[48px] text-lime'
@@ -53,6 +60,11 @@ export default function Submit() {
             <Field label={away?.name ?? 'Away'}><input className={scoreCls} inputMode="numeric" pattern="[0-9]*" maxLength={2} value={ag} onChange={(e) => setAg(e.target.value.replace(/\D/g, ''))} aria-label="Away goals" /></Field>
           </div>
         </div>
+
+        {match && (
+          <HighlightsUpload key={shotKey} playerId={playerId} pin={pin} uploaderIsHome={playerId === match.home}
+            onResult={(r) => { setShot(r); if (r.hg != null && r.ag != null) { setHg(String(r.hg)); setAg(String(r.ag)) } }} onClear={() => setShot(null)} />
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Home club">
