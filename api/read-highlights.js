@@ -6,7 +6,12 @@
 // cannot spend your credit by calling this URL.
 
 const MODEL = process.env.HIGHLIGHTS_MODEL || 'claude-sonnet-5-5'
-const OR_MODEL = process.env.OPENROUTER_MODEL || 'google/gemma-4-31b-it:free'
+// Free models are often rate-limited upstream (a shared pool), so we try several in turn. Tested on a real
+// photo: nemotron-3.5-super-vl read it correctly (slowly, about 13 s); both Gemma models were 429 at the time.
+const OR_MODELS = [process.env.OPENROUTER_MODEL, 'nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'].filter(Boolean)
+
+// A slow free model can take 15 s or more; Vercel's default limit is 10 s.
+export const config = { maxDuration: 60 }
 const MAX_B64 = 1_500_000 // about 1.1 MB of JPEG, the browser shrinks every picture well below this
 
 const PROMPT = `This is a screenshot of an EA SPORTS FC / FIFA post-match screen (match highlights or match stats).
@@ -43,15 +48,18 @@ export default async function handler(req, res) {
 
   let text = ''
   if (orKey) {
-    const ai = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${orKey}` },
-      body: JSON.stringify({ model: OR_MODEL, max_tokens: 1200, temperature: 0, messages: [{ role: 'user', content: [
-        { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } },
-        { type: 'text', text: PROMPT },
-      ] }] }),
-    }).then((r) => r.json()).catch(() => null)
-    if (ai?.error?.code === 429) return res.status(429).json({ error: 'The free reader is busy or out of free uses today. Type the score instead.' })
-    text = ai?.choices?.[0]?.message?.content || ''
+    for (const model of OR_MODELS) {
+      const ai = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${orKey}` },
+        body: JSON.stringify({ model, max_tokens: 1200, temperature: 0, messages: [{ role: 'user', content: [
+          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } },
+          { type: 'text', text: PROMPT },
+        ] }] }),
+      }).then((r) => r.json()).catch(() => null)
+      text = ai?.choices?.[0]?.message?.content || ''
+      if (/\{[\s\S]*\}/.test(text)) break // got something that looks like JSON; otherwise try the next model
+    }
+    if (!text) return res.status(429).json({ error: 'The free reader is busy right now. Try again in a minute, or type the score.' })
   } else {
     const ai = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
