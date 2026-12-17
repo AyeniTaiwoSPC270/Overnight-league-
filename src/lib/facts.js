@@ -5,7 +5,7 @@
 import { allGames, goalTrends, headToHead, playerGames } from './matchStats.js'
 import { computeAwards, computeRatings, computeTable } from './stats.js'
 
-export const FACT_KINDS = { record: 'Records', scores: 'Scorelines', h2h: 'Head-to-head', seasons: 'Season v season', banter: 'Banter', player: 'Players', awards: 'Awards and ratings' }
+export const FACT_KINDS = { record: 'Records', scores: 'Scorelines', h2h: 'Head-to-head', seasons: 'Season v season', banter: 'Banter', player: 'Players', defence: 'Defence', awards: 'Awards and ratings' }
 
 const MIN_GAMES = 5 // a per-player fact needs this many games behind it, or it is noise
 
@@ -20,6 +20,11 @@ function longestRun(log, test) {
     if (cur > 0 && (!best || cur > best.n)) best = { n: cur, from: log[i - cur + 1], to: g }
   })
   return best
+}
+
+// [{ id, v }] sorted best first. `dir` 1 = lowest value is best (goals against), -1 = highest.
+function ranked_(ids, pick, dir) {
+  return ids.map((id) => ({ id, v: pick(id) })).filter((x) => x.v !== null).sort((x, y) => dir * (x.v - y.v))
 }
 
 export function computeFacts(history, name) {
@@ -166,6 +171,41 @@ export function computeFacts(history, name) {
     if (victim && victim.gd > 0) add('player', `p-victim-${id}`, `+${victim.gd}`, `goal difference v ${name(victim.opp)}`, `${name(victim.opp)} is ${who}'s favourite opponent: ${victim.gf}–${victim.ga} on goals over ${plural(victim.mp, 'game')}.`, who)
     const nemesis = rows.sort((x, y) => x.gd - y.gd)[0]
     if (nemesis && nemesis.gd < 0) add('player', `p-nemesis-${id}`, String(nemesis.gd), `goal difference v ${name(nemesis.opp)}`, `${name(nemesis.opp)} is ${who}'s nemesis: ${nemesis.gf}–${nemesis.ga} on goals over ${plural(nemesis.mp, 'game')}.`, who)
+  }
+
+
+  // ---- Defence: who is hard to score against, and who leaks
+  const bestDef = ranked_(ids, (id) => (logs.get(id).length >= MIN_GAMES ? logs.get(id).reduce((t, g) => t + g.ga, 0) / logs.get(id).length : null), 1)
+  const bestSeasonDef = perSeason.flatMap((s) => s.table.filter((r) => r.mp >= 10).map((r) => ({ r, s }))).sort((x, y) => x.r.ga / x.r.mp - y.r.ga / y.r.mp)[0]
+  if (bestSeasonDef) add('defence', 'def-best-season', (bestSeasonDef.r.ga / bestSeasonDef.r.mp).toFixed(2), 'conceded a game, the best defence', `${name(bestSeasonDef.r.id)} conceded just ${(bestSeasonDef.r.ga / bestSeasonDef.r.mp).toFixed(2)} a game in ${bestSeasonDef.s.h.season.name}, the tightest defence in any season.`, name(bestSeasonDef.r.id))
+  const stretch = ids.map((id) => {
+    const log = logs.get(id); let best = null
+    for (let i = 0; i + 5 <= log.length; i++) {
+      const ga = log.slice(i, i + 5).reduce((t, g) => t + g.ga, 0)
+      if (!best || ga < best.ga) best = { ga, from: log[i], to: log[i + 4] }
+    }
+    return best && { id, ...best }
+  }).filter(Boolean).sort((x, y) => x.ga - y.ga)[0]
+  if (stretch) add('defence', 'def-stretch', stretch.ga, 'goals conceded in 5 games', `${name(stretch.id)} let in only ${plural(stretch.ga, 'goal')} over five straight games, from ${span(stretch)}. Nobody has been tighter.`, name(stretch.id))
+  const csRun = streak((g) => g.ga === 0)
+  if (csRun && csRun.run.n >= 2) add('defence', 'def-cs-run', csRun.run.n, 'clean sheets in a row', `${name(csRun.id)} kept ${csRun.run.n} clean sheets in a row, from ${span(csRun.run)}.`, name(csRun.id))
+  for (const id of ids) {
+    const log = logs.get(id)
+    if (log.length < MIN_GAMES) continue
+    const who = name(id)
+    const ga = log.reduce((t, g) => t + g.ga, 0)
+    const rank = bestDef.findIndex((x) => x.id === id) + 1
+    add('defence', `def-gapg-${id}`, (ga / log.length).toFixed(1), 'goals conceded a game', `${who} has let in ${ga} goals in ${plural(log.length, 'game')}: ${(ga / log.length).toFixed(1)} a game, ${rank === 1 ? 'the tightest defence' : `number ${rank} of ${bestDef.length}`} in the league.`, who)
+    const cs = log.filter((g) => g.ga === 0).length
+    if (cs) add('defence', `def-cs-${id}`, cs, cs === 1 ? 'clean sheet' : 'clean sheets', `${who} has kept ${plural(cs, 'clean sheet')} in ${plural(log.length, 'game')} (${Math.round((cs / log.length) * 100)}%).`, who)
+    const vs = new Map()
+    for (const g of log) { const r = vs.get(g.opp) || { opp: g.opp, mp: 0, ga: 0 }; r.mp++; r.ga += g.ga; vs.set(g.opp, r) }
+    const rows = [...vs.values()].filter((r) => r.mp >= 2).map((r) => ({ ...r, per: r.ga / r.mp }))
+    const stingy = [...rows].sort((x, y) => x.per - y.per)[0], leaky = [...rows].sort((x, y) => y.per - x.per)[0]
+    if (stingy && leaky && stingy.opp !== leaky.opp) {
+      add('defence', `def-stingy-${id}`, stingy.per.toFixed(1), `conceded a game to ${name(stingy.opp)}`, `${name(stingy.opp)} has scored only ${stingy.per.toFixed(1)} a game against ${who} over ${plural(stingy.mp, 'meeting')}, less than any other opponent.`, who)
+      add('defence', `def-leaky-${id}`, leaky.per.toFixed(1), `conceded a game to ${name(leaky.opp)}`, `${who}'s weak spot is ${name(leaky.opp)}, who scores ${leaky.per.toFixed(1)} a game against them over ${plural(leaky.mp, 'meeting')}.`, who)
+    }
   }
 
   // ---- Awards and ratings, season by season
