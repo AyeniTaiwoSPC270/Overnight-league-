@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readingToStats } from './highlights.js'
+import { mergeReadings, readingToStats, readingWeight } from './highlights.js'
 import { quickestGoals, statAwards, storyBoard, withStats } from './gameStats.js'
 
 const reading = (l, r, scorers, stats) => ({ left: { goals: l }, right: { goals: r }, scorers, stats, confidence: 'high' })
@@ -39,5 +39,22 @@ describe('stat awards', () => {
   })
   it('skips games whose stats contradict the score', () => {
     expect(withStats([g('a', 'b', 0, 0, [{ side: 'home', minute: 3 }])])).toEqual([])
+  })
+})
+
+describe('mergeReadings', () => {
+  const score = { left: { goals: 2 }, right: { goals: 1 }, scorers: [], stats: { left: {}, right: {} }, confidence: 'high' }
+  const stats = { left: { goals: null }, right: { goals: null }, scorers: [{ side: 'left', minute: 9 }, { side: 'right', minute: 30 }, { side: 'left', minute: 80 }], stats: { left: { shots: 12, tackles: null }, right: { shots: 7 } }, confidence: 'medium' }
+  const more = { left: { goals: 2 }, right: { goals: 1 }, scorers: [{ side: 'left', minute: 9 }], stats: { left: { shots: 99, tackles: 5 }, right: {} }, confidence: 'high' }
+  it('takes the score from one picture and the goals and stats from the others', () => {
+    const m = mergeReadings([score, stats, more])
+    expect(m.left.goals).toBe(2); expect(m.scorers.length).toBe(3)
+    expect(m.stats.left).toEqual({ shots: 12, tackles: 5 }) // first picture that shows a stat wins
+    expect(m.confidence).toBe('medium')
+    expect(readingToStats(m).warnings).toEqual([])
+  })
+  it('ignores a picture that could not be read', () => {
+    expect(mergeReadings([{ error: 'x' }, score]).right.goals).toBe(1)
+    expect(readingWeight(stats)).toBeGreaterThan(readingWeight(score))
   })
 })

@@ -76,3 +76,26 @@ export function gameStory(stats, hg, ag) {
   }
   return { home: side('h', 'a', hg, ag), away: side('a', 'h', ag, hg), first: tl[0], last: tl[tl.length - 1], tl }
 }
+
+/** How much a reading tells us: goal times plus stats numbers. Used to pick which picture to keep. */
+export function readingWeight(r) {
+  if (!r || r.error) return 0
+  const n = (o) => Object.values(o || {}).filter((v) => v != null).length
+  return (Array.isArray(r.scorers) ? r.scorers.length : 0) * 2 + n(r.stats?.left) + n(r.stats?.right)
+}
+
+/**
+ * Several screens of one game (results, stats, highlights) each give a partial reading. Merge them into one:
+ * the score comes from the first picture that has one, the goal list from the picture with the most goals
+ * (screens repeat the same goals, so they are never added together), and each stat from the first picture that shows it.
+ */
+export function mergeReadings(readings) {
+  const good = (readings || []).filter((r) => r && !r.error)
+  if (!good.length) return readings?.[0] || { error: 'Nothing could be read.' }
+  const side = (k) => ({ team: good.find((r) => r[k]?.team)?.[k].team ?? null, goals: good.find((r) => r[k]?.goals != null)?.[k].goals ?? null })
+  const scorers = good.map((r) => r.scorers || []).sort((a, b) => b.length - a.length)[0]
+  const stat = (k) => { const out = {}; for (const r of good) for (const [key, v] of Object.entries(r.stats?.[k] || {})) if (out[key] == null && v != null) out[key] = v; return out }
+  const rank = { high: 3, medium: 2, low: 1 }
+  const confidence = good.map((r) => r.confidence).sort((a, b) => (rank[a] || 0) - (rank[b] || 0))[0] || null // the weakest picture sets it
+  return { left: side('left'), right: side('right'), scorers, stats: { left: stat('left'), right: stat('right') }, confidence }
+}
