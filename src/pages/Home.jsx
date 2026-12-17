@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, Empty, Loading, PageTitle, ScoreStrip } from '../components/ui.jsx'
@@ -6,6 +7,42 @@ import { MatchRow } from './Fixtures.jsx'
 import { awardRows } from '../lib/awardList.js'
 import { Count, Floaters } from '../components/Motion.jsx'
 import { computeHallOfFame } from '../lib/stats.js'
+
+// The current event flyer, a fixed file in public/. To change it, replace public/flyer.jpg (1080x1920);
+// to take it down, set FLYER to null.
+const FLYER = { src: '/flyer.jpg', title: 'Who sabi pass?', sub: '10PM till daddy calls · Abiodun Sadiq Shop · to register, call Specstar' }
+
+function EventFlyer() {
+  const [msg, setMsg] = useState('')
+  if (!FLYER) return null
+  const share = async () => {
+    try {
+      const blob = await (await fetch(FLYER.src)).blob()
+      const file = new File([blob], 'overnight-league-flyer.jpg', { type: 'image/jpeg' })
+      // Phones get the share sheet (WhatsApp status, chats); elsewhere the picture just opens.
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'Overnight League' })
+      else window.open(FLYER.src, '_blank')
+    } catch (e) { if (e.name !== 'AbortError') setMsg('Could not share. Long-press the picture to save it.') }
+  }
+  return (
+    <Card title="Next event" className="mb-4">
+      <div className="flex gap-4 items-start">
+        <a href={FLYER.src} target="_blank" rel="noreferrer" className="block shrink-0 w-32 sm:w-56">
+          <img src={FLYER.src} alt={`Event flyer: ${FLYER.title} ${FLYER.sub}`} className="w-full rounded-[6px] border border-line" loading="lazy" width="1080" height="1920" />
+        </a>
+        <div className="space-y-3">
+          <p className="display text-[30px] sm:text-[40px] leading-[1]">{FLYER.title}</p>
+          <p className="text-ink-muted text-[14px] sm:text-[15px]">{FLYER.sub}</p>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={share} className="display bg-lime text-bg rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center">Share flyer</button>
+            <a href={FLYER.src} download="overnight-league-flyer.jpg" className="display bg-raised text-ink border border-line rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center">Download</a>
+          </div>
+          {msg && <p role="status" className="text-ink-muted text-[13px]">{msg}</p>}
+        </div>
+      </div>
+    </Card>
+  )
+}
 
 // Home once the admin has finished the season: the champion, the podium, the final table and the highlights.
 // The matchday blocks (latest result, next up, waiting for approval) mean nothing any more, so they are gone.
@@ -21,6 +58,7 @@ function FinishedHome({ data, table, finals, awards, history }) {
   return (
     <>
       <PageTitle title={`${data.season.name} · Champions`} sub={`${finals.length} matches · ${goals} goals · final standings`} />
+      <EventFlyer />
       <div className="mo-banner relative overflow-hidden bg-lime text-bg rounded-[6px] p-4 sm:p-6 mb-4 flex flex-wrap items-center justify-between gap-4">
         <Floaters seed={7} color="#0a0d13" />
         <div aria-hidden className="rc-shine absolute inset-0 pointer-events-none" />
@@ -95,6 +133,7 @@ export default function Home() {
   return (
     <>
       <PageTitle title={`${data.season.name} · Matchday`} sub={`After slot ${lastFullSlot} of ${data.slots.length} · ${finals.length} of ${data.matches.length} played`} />
+      <EventFlyer />
       {por && (
         <div className="mo-banner relative overflow-hidden bg-lime text-bg rounded-[6px] p-4 sm:p-5 mb-4 flex flex-wrap items-center justify-between gap-3">
           <Floaters seed={por.slot} color="#0a0d13" />
