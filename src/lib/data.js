@@ -124,6 +124,8 @@ function makeSupabaseStore() {
     async adminPredictions(seasonId, pin) { return (await rpc('admin_predictions', { p_season: seasonId, p_admin_pin: pin })).predictions },
     addPlayer: (name, pin) => rpc('add_player', { p_name: name, p_admin_pin: pin }),
     finishSeason: (seasonId, pin) => rpc('finish_season', { p_season: seasonId, p_admin_pin: pin }),
+    // Only an unfinished season can go; the database refuses a finished one.
+    deleteSeason: (seasonId, pin) => rpc('delete_season', { p_season: seasonId, p_admin_pin: pin }),
     // playerIds order = player numbers 1..n in the fixtures.
     // pairs = [{ home: playerId, away: playerId }]; all in one new slot at the end of the season.
     addSlot: (seasonId, pairs, pin) => rpc('add_slot', { p_season: seasonId, p_matches: pairs, p_admin_pin: pin }),
@@ -291,6 +293,11 @@ function makeDemoStore() {
       state.matches = state.matches.filter((m) => !gone.has(m.id)); state.slots = state.slots.filter((s) => s.slot !== slot)
       state.submissions = state.submissions.filter((x) => !gone.has(x.matchId)); state.predictions = state.predictions.filter((x) => !gone.has(x.matchId))
       save(); return { ok: true }
+    },
+    async deleteSeason(_id, pin) {
+      adminOk(pin)
+      if (state.season.status === 'finished') throw new Error('A finished season is part of the league history and cannot be deleted.')
+      throw new Error('Deleting a season is not available in the demo.')
     },
     async finishSeason(_id, pin) { adminOk(pin); state.season.status = 'finished'; save(); return { ok: true } },
     async createSeason(name, playerIds, pin) {

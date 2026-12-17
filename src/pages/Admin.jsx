@@ -295,11 +295,14 @@ const btnDanger = 'display bg-live text-ink rounded-[6px] h-12 px-5 tracking-[0.
 function SeasonsAdmin() {
   const { data, adminPin, actions, finals } = useLeague()
   const { err, busy, run } = useRun()
-  const [name, setName] = useState(`Season ${data.seasons.length + 2}`)
+  // Next number = highest "Season N" so far + 1, so deleting a season does not leave a gap or a clash.
+  const [name, setName] = useState(`Season ${Math.max(0, ...data.seasons.map((s) => Number(/(\d+)\s*$/.exec(s.name)?.[1]) || 0)) + 1}`)
   const [picked, setPicked] = useState(() => new Set(data.players.map((p) => p.id)))
   const [newName, setNewName] = useState('')
   const [confirm, setConfirm] = useState('')
   const [finishAsk, setFinishAsk] = useState(false)
+  const [deleteAsk, setDeleteAsk] = useState(false)
+  const [typed, setTyped] = useState('')
   const [done, setDone] = useState('')
   const everyone = data.allPlayers
   const n = picked.size
@@ -330,6 +333,26 @@ function SeasonsAdmin() {
                 <p className="text-ink-muted text-[13px] mt-2">The last step. It archives the season, crowns the champion and unlocks recaps. Starting a new season also finishes this one.</p>
               </>
             )}
+            <div className="mt-5 pt-4 border-t border-line">
+              {deleteAsk ? (
+                <div className="border-2 border-live rounded-[6px] p-4 space-y-3">
+                  <p className="font-semibold">Delete {data.season.name} for good?</p>
+                  <p className="text-live">This erases its {data.matches.length} matches ({finals.length} played), predictions, title picks, odds and bets. It cannot be undone.</p>
+                  <p className="text-ink-muted text-[13px]">Type <span className="text-ink font-semibold">{data.season.name}</span> to confirm. Finished seasons can never be deleted.</p>
+                  <input className={inputCls} value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type the season name to confirm" />
+                  <div className="flex flex-wrap gap-2">
+                    <button className={btnDanger} disabled={busy || typed.trim() !== data.season.name}
+                      onClick={() => run(async () => { await actions.deleteSeason(data.season.id, adminPin); setDeleteAsk(false); setTyped(''); setDone('Season deleted.') })}>Yes, delete it</button>
+                    <button className={btnSecondary} onClick={() => { setDeleteAsk(false); setTyped('') }}>Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <button className={btnSecondary} onClick={() => setDeleteAsk(true)}>Delete season</button>
+                  <p className="text-ink-muted text-[13px] mt-2">For a season started by mistake. Only a season that is not finished can be deleted.</p>
+                </>
+              )}
+            </div>
           </>
         ) : (
           <div className="space-y-1">

@@ -5,10 +5,79 @@ import LeagueTable from '../components/LeagueTable.jsx'
 import { MatchRow } from './Fixtures.jsx'
 import { awardRows } from '../lib/awardList.js'
 import { Count, Floaters } from '../components/Motion.jsx'
+import { computeHallOfFame } from '../lib/stats.js'
+
+// Home once the admin has finished the season: the champion, the podium, the final table and the highlights.
+// The matchday blocks (latest result, next up, waiting for approval) mean nothing any more, so they are gone.
+function FinishedHome({ data, table, finals, awards, history }) {
+  const champ = table[0]
+  const goals = finals.reduce((t, m) => t + m.hg + m.ag, 0)
+  const blow = awards.biggestBlowout
+  const picked = awardRows(awards).filter((r) => ['Golden Boot', 'Golden Glove', 'Clean Sheet King', 'Giant Killer', 'Player of the Tournament', 'Wooden Spoon'].includes(r.title))
+  const past = history ? computeHallOfFame(history).filter((h) => h.season.status === 'finished' && h.champion) : []
+  const podium = table.slice(0, 3)
+  const order = [podium[1], podium[0], podium[2]].filter(Boolean) // 2nd, 1st, 3rd so the winner stands in the middle
+  const height = { 1: 'h-28', 2: 'h-20', 3: 'h-14' }
+  return (
+    <>
+      <PageTitle title={`${data.season.name} · Champions`} sub={`${finals.length} matches · ${goals} goals · final standings`} />
+      <div className="mo-banner relative overflow-hidden bg-lime text-bg rounded-[6px] p-4 sm:p-6 mb-4 flex flex-wrap items-center justify-between gap-4">
+        <Floaters seed={7} color="#0a0d13" />
+        <div aria-hidden className="rc-shine absolute inset-0 pointer-events-none" />
+        <div className="relative">
+          <p className="rc-kicker label !text-bg">{data.season.name} champion</p>
+          <p className="rc-slam display text-[52px] sm:text-[72px] leading-[1]" style={{ '--d': '0.3s' }}>{champ.name}</p>
+          <p className="rc-rise font-semibold" style={{ '--d': '0.9s' }}><Count value={champ.pts} delay={900} ms={1400} /> points · {champ.w}W {champ.d}D {champ.l}L · GD {champ.gd > 0 ? '+' : ''}{champ.gd}</p>
+        </div>
+        <div className="relative flex flex-wrap gap-2">
+          <Link to="/share?card=champion" className="display bg-bg text-ink rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center">Champion card</Link>
+          <Link to="/seasons" className="display bg-bg text-ink rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center">Season recaps</Link>
+        </div>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card title="Podium" className="lg:col-span-1">
+          <div className="flex items-end justify-center gap-2 pt-2">
+            {order.map((r) => (
+              <div key={r.id} className="flex-1 text-center min-w-0">
+                <p className="font-semibold truncate">{r.name}</p>
+                <p className="label mb-1">{r.pts} pts</p>
+                <div className={`${height[r.pos]} ${r.pos === 1 ? 'bg-lime text-bg' : 'bg-raised border border-line'} display text-[32px] flex items-start justify-center pt-1 rounded-t-[6px]`}>{r.pos}</div>
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card title="Season highlights" className="lg:col-span-2" right={<Link to="/awards">All awards</Link>}>
+          <div className="grid grid-cols-3 gap-3 mb-3 text-center">
+            <div><p className="display text-[30px] leading-8">{finals.length}</p><p className="label">Matches</p></div>
+            <div><p className="display text-[30px] leading-8">{goals}</p><p className="label">Goals</p></div>
+            <div><p className="display text-[30px] leading-8">{finals.length ? (goals / finals.length).toFixed(1) : '0.0'}</p><p className="label">Per game</p></div>
+          </div>
+          {blow && <p className="py-1.5 border-t border-line text-[14px]"><span className="label mr-2">Biggest win</span><span className="font-semibold">{blow.name} · {blow.hg}-{blow.ag}</span></p>}
+          {picked.map((r) => (
+            <div key={r.title} className="flex justify-between gap-3 py-1.5 border-t border-line">
+              <span className="label self-center">{r.title}</span>
+              <span className="font-semibold text-right">{r.name ?? <span className="text-ink-muted font-normal">-</span>}{r.detail ? <span className="text-lime text-[13px] font-normal ml-2">{r.detail}</span> : null}</span>
+            </div>
+          ))}
+        </Card>
+        <Card className="lg:col-span-2" title="Final table" right={<Link to="/table">Full table</Link>} pad={false}>
+          <LeagueTable rows={table} />
+        </Card>
+        <Card title="Champions so far" right={<Link to="/hall-of-fame">Hall of fame</Link>}>
+          {past.length === 0 ? <p className="text-ink-muted">No finished seasons yet.</p> : [...past].reverse().map((h) => (
+            <p key={h.season.id} className="flex justify-between gap-3 py-1.5 border-t border-line first:border-t-0"><span className="label self-center">{h.season.name}</span><span className="font-semibold">{h.champion.name} <span className="text-ink-muted font-normal text-[13px]">{h.champion.pts} pts</span></span></p>
+          ))}
+          <p className="text-ink-muted text-[13px] mt-3">The next season has not started yet. Check back soon.</p>
+        </Card>
+      </div>
+    </>
+  )
+}
 
 export default function Home() {
-  const { data, table, finals, awards, nameOf, pendingByMatch, error } = useLeague()
+  const { data, table, finals, awards, nameOf, pendingByMatch, history, error } = useLeague()
   if (!data || !table) return <Loading error={error} />
+  if (data.season.status === 'finished' && table[0]?.mp > 0) return <FinishedHome data={data} table={table} finals={finals} awards={awards} history={history} />
 
   // Latest result = the most recently approved match.
   const latest = [...finals].sort((a, b) => (b.approvedAt || '').localeCompare(a.approvedAt || '') || b.no - a.no)[0]
