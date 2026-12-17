@@ -68,6 +68,7 @@ function FinishedHome({ data, table, finals, awards, history }) {
             <p key={h.season.id} className="flex justify-between gap-3 py-1.5 border-t border-line first:border-t-0"><span className="label self-center">{h.season.name}</span><span className="font-semibold">{h.champion.name} <span className="text-ink-muted font-normal text-[13px]">{h.champion.pts} pts</span></span></p>
           ))}
           <p className="text-ink-muted text-[13px] mt-3">The next season has not started yet. Check back soon.</p>
+          <a href="/overnight-league-trailer.mp4" className="display inline-flex items-center mt-3 h-11 px-4 rounded-[6px] bg-brand text-ink tracking-[0.08em]">Watch the trailer</a>
         </Card>
       </div>
     </>
