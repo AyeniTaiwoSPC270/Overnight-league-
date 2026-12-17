@@ -1,10 +1,12 @@
 // Vercel serverless function: reads a post-match "highlights" screenshot with Claude vision and returns the
 // score, goal times and match stats as JSON. It never writes to the database and holds no database key.
-// Needs one env var on Vercel: ANTHROPIC_API_KEY. Optional: HIGHLIGHTS_MODEL.
+// Needs ONE key in Vercel's environment variables: OPENROUTER_API_KEY (free vision models work) or ANTHROPIC_API_KEY.
+// If both are set, OpenRouter is used. Optional model overrides: OPENROUTER_MODEL, HIGHLIGHTS_MODEL.
 // A valid player PIN is required first (checked through the public verify_player function), so a stranger
 // cannot spend your credit by calling this URL.
 
 const MODEL = process.env.HIGHLIGHTS_MODEL || 'claude-sonnet-5-5'
+const OR_MODEL = process.env.OPENROUTER_MODEL || 'google/gemma-4-31b-it:free'
 const MAX_B64 = 1_500_000 // about 1.1 MB of JPEG, the browser shrinks every picture well below this
 
 const PROMPT = `This is a screenshot of an EA SPORTS FC / FIFA post-match screen (match highlights or match stats).
@@ -24,8 +26,8 @@ Rules: the left/right side is where the team is drawn on screen. A goal minute l
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' })
-  const key = process.env.ANTHROPIC_API_KEY
-  if (!key) return res.status(503).json({ error: 'The screenshot reader is not switched on yet. Type the score instead.' })
+  const orKey = process.env.OPENROUTER_API_KEY, key = process.env.ANTHROPIC_API_KEY
+  if (!orKey && !key) return res.status(503).json({ error: 'The screenshot reader is not switched on yet. Type the score instead.' })
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}
   const { playerId, pin, image } = body
   if (!playerId || !pin || typeof image !== 'string' || image.length > MAX_B64) return res.status(400).json({ error: 'Missing or oversized picture.' })
@@ -39,19 +41,28 @@ export default async function handler(req, res) {
   }).then((r) => r.json()).catch(() => null)
   if (!who?.ok) return res.status(401).json({ error: who?.error || 'Wrong PIN' })
 
-  const ai = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({
-      model: MODEL, max_tokens: 1200,
-      messages: [{ role: 'user', content: [
+  let text = ''
+  if (orKey) {
+    const ai = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${orKey}` },
+      body: JSON.stringify({ model: OR_MODEL, max_tokens: 1200, temperature: 0, messages: [{ role: 'user', content: [
+        { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } },
+        { type: 'text', text: PROMPT },
+      ] }] }),
+    }).then((r) => r.json()).catch(() => null)
+    if (ai?.error?.code === 429) return res.status(429).json({ error: 'The free reader is busy or out of free uses today. Type the score instead.' })
+    text = ai?.choices?.[0]?.message?.content || ''
+  } else {
+    const ai = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: MODEL, max_tokens: 1200, messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } },
         { type: 'text', text: PROMPT },
-      ] }],
-    }),
-  }).then((r) => r.json()).catch(() => null)
-
-  const text = ai?.content?.find((c) => c.type === 'text')?.text || ''
+      ] }] }),
+    }).then((r) => r.json()).catch(() => null)
+    text = ai?.content?.find((c) => c.type === 'text')?.text || ''
+  }
   const match = text.match(/\{[\s\S]*\}/)
   if (!match) return res.status(502).json({ error: 'Could not read that picture. Try a clearer screenshot or type the score.' })
   try { return res.status(200).json({ reading: JSON.parse(match[0]) }) } catch { return res.status(502).json({ error: 'The reader gave an unreadable answer. Try again.' }) }
