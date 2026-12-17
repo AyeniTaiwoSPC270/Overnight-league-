@@ -42,3 +42,33 @@ describe('facts', () => {
     expect(new Set(facts.map((f) => f.id)).size).toBe(facts.length)
   })
 })
+
+describe('more facts', () => {
+  // One player with plenty of games so the per-player themes switch on.
+  const many = [season('1', 'finished', Array.from({ length: 12 }, (_, i) => (i % 2 ? m(i + 1, 'B', 'A', 1, 3) : m(i + 1, 'A', 'B', 5, 2))))]
+  const f = computeFacts(many, names)
+  const g = (id) => f.find((x) => x.id === id)
+  it('writes a per-player set and tags it with the name', () => {
+    expect(g('p-gpg-A').tag).toBe('A')
+    expect(g('p-gpg-A').big).toBe('4.0')
+    expect(g('p-winrate-A').big).toBe('100%')
+    expect(g('p-best-A').big).toBe('5–2')
+    expect(g('p-worst-B').big).toBe('2–5')
+  })
+  it('notices a player who never lost at home', () => {
+    expect(g('p-home-A').text).toContain('never lost at home')
+  })
+  it('skips per-player facts when there are too few games', () => {
+    expect(f.filter((x) => x.id.startsWith('p-') && x.id.endsWith('-C'))).toEqual([])
+    expect(computeFacts([season('1', 'finished', [m(1, 'A', 'B', 2, 1)])], names).some((x) => x.kind === 'player')).toBe(false)
+  })
+  it('counts scorelines and awards from the results', () => {
+    expect(g('sc-common').big).toBe('5–2')
+    expect(g('sc-one-goal').big).toBe('0')
+    expect(f.some((x) => x.kind === 'awards')).toBe(true)
+  })
+  it('keeps every id unique and every part filled', () => {
+    expect(new Set(f.map((x) => x.id)).size).toBe(f.length)
+    for (const x of f) for (const k of ['id', 'kind', 'big', 'label', 'text']) expect(x[k], `${x.id}.${k}`).toBeTruthy()
+  })
+})

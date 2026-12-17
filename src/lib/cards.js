@@ -494,13 +494,15 @@ function drawFact(ctx, W, H, d) {
   const bs = fit(ctx, d.big.toUpperCase(), disp(800), tall ? 330 : 250, W - 120, 80)
   text(ctx, d.big.toUpperCase(), W / 2, top + ah * 0.38, { font: disp(800)(bs), color: C.ink, align: 'center', baseline: 'middle', spacing: 2 })
   const ls = fit(ctx, d.label.toUpperCase(), disp(700), tall ? 64 : 50, W - 140, 24)
-  text(ctx, d.label.toUpperCase(), W / 2, top + ah * 0.38 + bs * 0.6, { font: disp(700)(ls), color: C.lime, align: 'center', baseline: 'middle', spacing: 5 })
-  ctx.fillStyle = C.line; ctx.fillRect(W / 2 - 120, top + ah * 0.6, 240, 4)
+  const labelY = top + ah * 0.38 + bs * 0.6
+  text(ctx, d.label.toUpperCase(), W / 2, labelY, { font: disp(700)(ls), color: C.lime, align: 'center', baseline: 'middle', spacing: 5 })
+  const divY = labelY + ls * 0.9 // below the label, whatever size the number ended up
+  ctx.fillStyle = C.line; ctx.fillRect(W / 2 - 120, divY, 240, 4)
   // The sentence: wrap at the largest size that fits in at most 6 lines.
   let size = tall ? 62 : 48, lines
   for (; size >= 28; size -= 2) { lines = wrapLines(ctx, d.text, W - 160, body(600)(size), 99); if (lines.length <= 6) break }
   lines = wrapLines(ctx, d.text, W - 160, body(600)(size), 6)
-  const lh = size * 1.32, y0 = top + ah * 0.66
+  const lh = size * 1.32, y0 = divY + 36
   lines.forEach((ln, i) => text(ctx, ln, W / 2, y0 + i * lh, { font: body(600)(size), color: C.ink, align: 'center', baseline: 'top' }))
 }
 

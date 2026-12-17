@@ -178,7 +178,7 @@ export default function Share() {
                 <Field label="Fact">
                   <select className={inputCls} value={factId || facts[0].id} onChange={(e) => setFactId(e.target.value)}>
                     {Object.entries(FACT_KINDS).map(([k, t]) => (
-                      <optgroup key={k} label={t}>{facts.filter((f) => f.kind === k).map((f) => <option key={f.id} value={f.id}>{f.big} {f.label}</option>)}</optgroup>
+                      <optgroup key={k} label={t}>{facts.filter((f) => f.kind === k).map((f) => <option key={f.id} value={f.id}>{f.tag ? `${f.tag} · ` : ''}{f.big} {f.label}</option>)}</optgroup>
                     ))}
                   </select>
                 </Field>
