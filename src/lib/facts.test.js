@@ -55,6 +55,11 @@ describe('more facts', () => {
     expect(g('p-best-A').big).toBe('5–2')
     expect(g('p-worst-B').big).toBe('2–5')
   })
+  it('gives every player their longest win streak and unbeaten run', () => {
+    expect(g('p-winstreak-A').big).toBe('12')
+    expect(g('p-unbeaten-A').big).toBe('12')
+    expect(g('p-winstreak-B')).toBeUndefined()
+  })
   it('notices a player who never lost at home', () => {
     expect(g('p-home-A').text).toContain('never lost at home')
   })

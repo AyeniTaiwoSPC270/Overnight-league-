@@ -29,6 +29,8 @@ export function computeFacts(history, name) {
   // `tag` (a player's name) shows in the picker so 8 players' worth of facts can be told apart.
   const add = (kind, id, big, label, text, tag = '') => facts.push({ id, kind, big: String(big), label, text, tag })
   const where = (g) => `${g.seasonName}, match ${g.no}`
+  // A run inside one season reads "Season 2, match 5 to match 33"; across seasons both ends are named.
+  const span = (r) => (r.from.seasonId === r.to.seasonId ? `${where(r.from)} to match ${r.to.no}` : `${where(r.from)} to ${where(r.to)}`)
 
   // ---- Records
   const goals = games.reduce((t, g) => t + g.hg + g.ag, 0)
@@ -44,7 +46,7 @@ export function computeFacts(history, name) {
   const logs = new Map(ids.map((id) => [id, playerGames(games, id)]))
   const streak = (test) => ids.map((id) => ({ id, run: longestRun(logs.get(id), test) })).filter((x) => x.run).sort((a, b) => b.run.n - a.run.n)[0]
   const wins = streak((g) => g.res === 'W')
-  if (wins && wins.run.n >= 3) add('record', 'rec-win-streak', wins.run.n, 'wins in a row', `${name(wins.id)} won ${wins.run.n} in a row, from ${where(wins.run.from)} to ${where(wins.run.to)}.`, name(wins.id))
+  if (wins && wins.run.n >= 3) add('record', 'rec-win-streak', wins.run.n, 'wins in a row', `${name(wins.id)} won ${wins.run.n} in a row, from ${span(wins.run)}.`, name(wins.id))
   const unbeaten = streak((g) => g.res !== 'L')
   if (unbeaten && unbeaten.run.n >= 4) add('record', 'rec-unbeaten', unbeaten.run.n, 'games unbeaten', `${name(unbeaten.id)} went ${unbeaten.run.n} games without losing, the longest unbeaten run on record.`, name(unbeaten.id))
   const clean = ids.map((id) => ({ id, n: logs.get(id).filter((g) => g.ga === 0).length })).sort((a, b) => b.n - a.n)[0]
@@ -128,7 +130,7 @@ export function computeFacts(history, name) {
   const blanks = games.filter((g) => g.hg === 0 || g.ag === 0).length
   add('scores', 'sc-shutouts', `${Math.round((blanks / games.length) * 100)}%`, 'of games had a shutout', `Somebody failed to score in ${blanks} of ${games.length} games.`)
   const losing = streak((g) => g.res === 'L')
-  if (losing && losing.run.n >= 3) add('scores', 'sc-losing-run', losing.run.n, 'defeats in a row', `${name(losing.id)} lost ${losing.run.n} straight, from ${where(losing.run.from)} to ${where(losing.run.to)}.`, name(losing.id))
+  if (losing && losing.run.n >= 3) add('scores', 'sc-losing-run', losing.run.n, 'defeats in a row', `${name(losing.id)} lost ${losing.run.n} straight, from ${span(losing.run)}.`, name(losing.id))
   const winless = streak((g) => g.res !== 'W')
   if (winless && winless.run.n >= 4) add('scores', 'sc-winless', winless.run.n, 'games without a win', `${name(winless.id)} went ${winless.run.n} games without a win, the longest drought on record.`, name(winless.id))
 
@@ -149,6 +151,10 @@ export function computeFacts(history, name) {
       else if (Math.abs(t.home.gf - t.away.gf) >= 1) add('player', `p-venue-${id}`, `${t.home.gf.toFixed(1)} v ${t.away.gf.toFixed(1)}`, 'goals a game, home v away', `${who} scores ${t.home.gf.toFixed(1)} a game at home and ${t.away.gf.toFixed(1)} away.`, who)
       if (!awayLog.some((g) => g.res === 'L')) add('player', `p-away-${id}`, 0, 'away defeats', `${who} has never lost away from home in ${plural(awayLog.length, 'game')}.`, who)
     }
+    const wr = longestRun(log, (g) => g.res === 'W'), ur = longestRun(log, (g) => g.res !== 'L')
+    const run = ur ? log.slice(log.indexOf(ur.from), log.indexOf(ur.to) + 1) : []
+    if (wr && wr.n >= 2) add('player', `p-winstreak-${id}`, wr.n, 'wins in a row', `${who}'s longest winning streak is ${wr.n}, from ${span(wr)}.`, who)
+    if (ur && ur.n >= 3) add('player', `p-unbeaten-${id}`, ur.n, 'games unbeaten', `${who}'s longest unbeaten run is ${ur.n} games${ur.n > (wr?.n ?? 0) ? ` (${plural(run.filter((g) => g.res === 'W').length, 'win')}, ${plural(run.filter((g) => g.res === 'D').length, 'draw')})` : ''}, from ${span(ur)}.`, who)
     const best = log.filter((g) => g.gf > g.ga).sort((x, y) => (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf)[0]
     if (best) add('player', `p-best-${id}`, `${best.gf}–${best.ga}`, 'the best win', `${who}'s biggest win: ${best.gf}–${best.ga} against ${name(best.opp)} (${where(best)}).`, who)
     const worst = log.filter((g) => g.gf < g.ga).sort((x, y) => (y.ga - y.gf) - (x.ga - x.gf))[0]
