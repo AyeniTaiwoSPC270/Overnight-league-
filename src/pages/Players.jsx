@@ -3,13 +3,48 @@ import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, FormPills, Loading, PageTitle, Streak } from '../components/ui.jsx'
 import { awardRows, f2 } from '../lib/awardList.js'
 import { computeBadges, trashTalk } from '../lib/fun.js'
+import { allGames, careerOf, formOf, goalTrends, playerGames, recordVsAll } from '../lib/matchStats.js'
 
 function Stat({ label, value }) {
   return <div className="bg-raised border border-line rounded-[6px] p-3"><p className="label">{label}</p><p className="display text-[28px] leading-8">{value}</p></div>
 }
 
+// Everything below is across every season, not just the live one.
+function CareerCards({ history, id, name }) {
+  const games = allGames(history)
+  const c = careerOf(history, id)
+  const log = playerGames(games, id)
+  const t = goalTrends(log)
+  const vs = recordVsAll(games, id)
+  const row = 'flex items-center gap-2 py-1 border-t border-line first:border-t-0 text-[14px]'
+  return (
+    <>
+      <Card title="Career" className="lg:col-span-2">
+        <p className="mb-2">{c.titles} title{c.titles === 1 ? '' : 's'} · {c.seasons.length} season{c.seasons.length === 1 ? '' : 's'} · {c.w}-{c.d}-{c.l} · {Math.round(c.winPct * 100)}% wins · {c.gf}–{c.ga} goals</p>
+        {c.seasons.map((s) => (
+          <p key={s.seasonId} className={row}><span className="flex-1">{s.seasonName}</span><span className={s.finished && s.pos === 1 ? 'text-lime font-semibold' : ''}>{s.pos}/{s.of}</span><span className="w-14 text-right">{s.pts} pts</span><span className="w-24 text-right text-ink-muted">{s.w}-{s.d}-{s.l}</span></p>
+        ))}
+      </Card>
+      <Card title="Last 5, all seasons">
+        <p className="mb-2"><FormPills form={formOf(games, id, 5).map((g) => g.res)} /></p>
+        {formOf(games, id, 5).reverse().map((g) => <p key={`${g.seasonId}${g.id}`} className={row}><span className="flex-1 truncate">{g.venue === 'H' ? 'v' : '@'} {name(g.opp)}</span><span className="display text-[16px]">{g.gf} – {g.ga}</span></p>)}
+        <p className="text-ink-muted text-[13px] mt-3">Scores {t.avgFor.toFixed(1)} and concedes {t.avgAgainst.toFixed(1)} a game · {Math.round(t.cleanSheetPct * 100)}% clean sheets · {Math.round(t.failedToScorePct * 100)}% failed to score</p>
+      </Card>
+      <Card title="Record against each player" className="lg:col-span-3">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6">
+          {vs.map((r) => (
+            <Link key={r.opp} to={`/h2h?a=${id}&b=${r.opp}`} className={`${row} hover:text-brand-bright`}><span className="flex-1 truncate">{name(r.opp)}</span><span>{r.w}-{r.d}-{r.l}</span><span className="w-16 text-right text-ink-muted">{r.gf}–{r.ga}</span></Link>
+          ))}
+        </div>
+        <p className="text-ink-muted text-[12px] mt-2">W-D-L and goals for–against. Tap a name for the full head-to-head.</p>
+      </Card>
+    </>
+  )
+}
+
 function Profile({ id }) {
-  const { data, table, ratings, awards, nameOf } = useLeague()
+  const { data, table, ratings, awards, nameOf, history } = useLeague()
+  const name = (pid) => data.allPlayers?.find((x) => x.id === pid)?.name ?? nameOf(pid)
   const p = data.players.find((x) => x.id === id)
   const row = table.find((r) => r.id === id)
   if (!p) return <p className="text-ink-muted">Player not found. <Link to="/players" className="text-brand-bright">Back to players</Link></p>
@@ -49,6 +84,7 @@ function Profile({ id }) {
         <Card title="Awards won">
           {won.length ? won.map((a) => <p key={a.title} className="py-1 border-t border-line first:border-t-0">{a.title} <span className="text-lime text-[13px]">{a.detail}</span></p>) : <p className="text-ink-muted">None yet.</p>}
         </Card>
+        {history && <CareerCards history={history} id={id} name={name} />}
         <Card title="Results" className="lg:col-span-3" pad={false}>
           {log.length === 0 ? <p className="p-4 text-ink-muted">No matches played.</p> : (
             <div className="overflow-x-auto"><table className="w-full min-w-[480px]">

@@ -1,5 +1,6 @@
 import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, Loading, PageTitle } from '../components/ui.jsx'
+import { Link } from 'react-router-dom'
 import OddsChips from '../components/OddsChips.jsx'
 
 /** One match row. Used here and for "Next up" on Home. */
@@ -14,7 +15,7 @@ export function MatchRow({ m, nameOf, pending, odds }) {
         {final ? `${m.hg} – ${m.ag}` : 'v'}
       </span>
       <span className="truncate font-semibold">{nameOf(m.away)}</span>
-      <span className="text-right">{final ? <Badge kind="ft">FT</Badge> : pending ? <Badge kind="pending">Pending</Badge> : null}</span>
+      <span className="text-right flex flex-col items-end gap-1">{final ? <Badge kind="ft">FT</Badge> : pending ? <Badge kind="pending">Pending</Badge> : null}<Link to={`/match/${m.id}`} className="label !text-brand-bright" aria-label={`Stats for match ${m.no}`}>Stats</Link></span>
     </div>
     <OddsChips m={m} o={odds} />
     </div>

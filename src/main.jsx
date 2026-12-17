@@ -7,6 +7,7 @@ import { Layout } from './components/ui.jsx'
 import Home from './pages/Home.jsx'
 import Table from './pages/Table.jsx'
 import Fixtures from './pages/Fixtures.jsx'
+import Match from './pages/Match.jsx'
 import Submit from './pages/Submit.jsx'
 import Players from './pages/Players.jsx'
 import H2H from './pages/H2H.jsx'
@@ -29,6 +30,7 @@ createRoot(document.getElementById('root')).render(
             <Route index element={<Home />} />
             <Route path="table" element={<Table />} />
             <Route path="fixtures" element={<Fixtures />} />
+            <Route path="match/:id" element={<Match />} />
             <Route path="submit" element={<Submit />} />
             <Route path="players" element={<Players />} />
             <Route path="players/:id" element={<Players />} />

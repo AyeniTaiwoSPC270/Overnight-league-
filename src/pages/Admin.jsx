@@ -121,14 +121,14 @@ function PlayerRow({ p }) {
 // Works the odds out from the results so far and publishes them for every unplayed game whose slot has not started.
 // Players bet at the published price. Once a slot starts its odds are frozen, so publishing again never changes them.
 function BetsAdmin() {
-  const { data, adminPin, actions } = useLeague()
+  const { data, adminPin, actions, pastForOdds, history } = useLeague()
   const { err, busy, run } = useRun()
   const [done, setDone] = useState('')
   const locked = (slot) => Boolean(data.slots.find((s) => s.slot === slot)?.startedAt)
   const todo = data.matches.filter((m) => m.status !== 'final' && !locked(m.slot))
   const publish = () => run(async () => {
     const finals = data.matches.filter((m) => m.status === 'final')
-    const odds = todo.map((m) => ({ match: m.id, ...oddsFromResults(data.players, finals, m.home, m.away) }))
+    const odds = todo.map((m) => ({ match: m.id, ...oddsFromResults(data.players, finals, m.home, m.away, pastForOdds) }))
     const r = await actions.publishOdds(data.season.id, odds, adminPin)
     setDone(`Published odds for ${r.published} game${r.published === 1 ? '' : 's'}.`)
   })
@@ -137,7 +137,7 @@ function BetsAdmin() {
       <p className="text-[13px] text-ink-muted mb-3">Coins are fake: everyone starts with 1000 and nothing real is staked. Publish the odds to open betting. Publish again after results come in to refresh them; a slot's odds freeze when you start the slot, and bets close with it. {data.slips?.length || 0} bet{data.slips?.length === 1 ? '' : 's'} placed so far.</p>
       <Err err={err} />
       {done && <p className="text-lime mb-3">{done}</p>}
-      <button className={btnPrimary} disabled={busy || !todo.length || data.season.status !== 'live'} onClick={publish}>Publish odds for {todo.length} open game{todo.length === 1 ? '' : 's'}</button>
+      <button className={btnPrimary} disabled={busy || !history || !todo.length || data.season.status !== 'live'} onClick={publish}>Publish odds for {todo.length} open game{todo.length === 1 ? '' : 's'}</button>
     </Card>
   )
 }
