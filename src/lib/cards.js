@@ -430,7 +430,81 @@ function drawWrapped(ctx, W, H, d) {
   text(ctx, d.persona.toUpperCase(), left + 24, bottom - 16 - ph * 0.36, { font: disp(800)(ps), color: C.ink, baseline: 'middle', spacing: 2 })
 }
 
-const DRAWERS = { wrapped: drawWrapped, result: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
+
+// ---------------------------------------------------------------- head to head
+// d: { season, a, b, w, dr, l, gf, ga, mp, avg, last5: [{home, away, hg, ag, res, where}] }  (res is from a's side)
+function drawH2H(ctx, W, H, d) {
+  const { top, bottom, tall } = frame(ctx, W, H, d.season)
+  const ah = bottom - top
+  const at = (f) => top + ah * f
+  label(ctx, 'Head-to-head', W / 2, at(0.05), 'center', tall ? 38 : 32)
+  const half = (W - 160) / 2 - 30
+  for (const [name, x, align] of [[d.a, 60, 'left'], [d.b, W - 60, 'right']]) {
+    const s = fit(ctx, name.toUpperCase(), disp(800), tall ? 100 : 84, half)
+    text(ctx, name.toUpperCase(), x, at(0.13), { font: disp(800)(s), color: C.ink, align, baseline: 'middle', spacing: 1 })
+  }
+  text(ctx, 'V', W / 2, at(0.13), { font: disp(800)(tall ? 80 : 64), color: C.muted, align: 'center', baseline: 'middle' })
+  const big = tall ? 230 : 160
+  const cols = [[W * 0.2, d.w, C.lime, `${d.a} wins`], [W * 0.5, d.dr, C.ink, 'Draws'], [W * 0.8, d.l, C.lime, `${d.b} wins`]]
+  for (const [x, v, color, cap] of cols) {
+    text(ctx, String(v), x, at(0.27), { font: disp(800)(big), color, align: 'center', baseline: 'middle' })
+    const cs = fit(ctx, cap.toUpperCase(), disp(700), tall ? 38 : 30, W * 0.28, 18)
+    text(ctx, cap.toUpperCase(), x, at(0.27) + big * 0.62, { font: disp(700)(cs), color: C.muted, align: 'center', baseline: 'middle', spacing: 3 })
+  }
+  // One bar split in three, the same split as the numbers above.
+  const bx = 60, bw = W - 120, by = at(0.42), bh = tall ? 26 : 20, tot = Math.max(1, d.mp)
+  let x = bx
+  for (const [v, color] of [[d.w, C.lime], [d.dr, C.draw], [d.l, C.brightBlue]]) { const w = (v / tot) * bw; ctx.fillStyle = color; ctx.fillRect(x, by, w, bh); x += w }
+  const line = `Goals ${d.gf}–${d.ga}  ·  ${d.mp} meeting${d.mp === 1 ? '' : 's'}  ·  ${d.avg} goals a game`
+  const ls = fit(ctx, line, body(600), tall ? 38 : 32, W - 120, 20)
+  text(ctx, line, W / 2, at(0.47), { font: body(600)(ls), color: C.ink, align: 'center', baseline: 'middle' })
+  label(ctx, 'Last meetings', 60, at(0.54), 'left', tall ? 32 : 28)
+  const listTop = at(0.57), rows = d.last5.slice(0, 5)
+  const rh = rowHeight(bottom - 30 - listTop, 5, tall ? 130 : 78)
+  rows.forEach((g, i) => {
+    const y = listTop + i * rh, cy = y + rh / 2, pill = Math.min(52, rh - 16)
+    ctx.fillStyle = C.line; ctx.fillRect(60, y, W - 120, 2)
+    ctx.fillStyle = PILL[g.res][0]; ctx.fillRect(60, cy - pill / 2, pill, pill)
+    text(ctx, g.res, 60 + pill / 2, cy + 2, { font: disp(800)(Math.round(pill * 0.62)), color: PILL[g.res][1], align: 'center', baseline: 'middle' })
+    const t = `${g.home}  ${g.hg} – ${g.ag}  ${g.away}`
+    const ts = fit(ctx, t.toUpperCase(), disp(700), tall ? 54 : 44, W - 120 - pill - 300, 20)
+    text(ctx, t.toUpperCase(), 60 + pill + 24, cy + 2, { font: disp(700)(ts), color: C.ink, baseline: 'middle', spacing: 1 })
+    text(ctx, g.where.toUpperCase(), W - 60, cy + 2, { font: disp(700)(tall ? 30 : 26), color: C.muted, align: 'right', baseline: 'middle', spacing: 2 })
+  })
+}
+
+// ---------------------------------------------------------------- did you know
+// d: { season, kicker, big, label, text }
+function wrapLines(ctx, str, maxW, font, maxLines) {
+  ctx.font = font
+  const words = str.split(/\s+/), lines = []
+  let cur = ''
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w
+    if (ctx.measureText(next).width > maxW && cur) { lines.push(cur); cur = w } else cur = next
+  }
+  if (cur) lines.push(cur)
+  return lines.slice(0, maxLines)
+}
+function drawFact(ctx, W, H, d) {
+  const { top, bottom, tall } = frame(ctx, W, H, d.season)
+  const ah = bottom - top
+  text(ctx, 'DID YOU KNOW?', W / 2, top + ah * 0.12, { font: disp(800)(tall ? 120 : 92), color: C.lime, align: 'center', baseline: 'middle', spacing: 4 })
+  label(ctx, d.kicker, W / 2, top + ah * 0.2, 'center', tall ? 36 : 30)
+  const bs = fit(ctx, d.big.toUpperCase(), disp(800), tall ? 330 : 250, W - 120, 80)
+  text(ctx, d.big.toUpperCase(), W / 2, top + ah * 0.38, { font: disp(800)(bs), color: C.ink, align: 'center', baseline: 'middle', spacing: 2 })
+  const ls = fit(ctx, d.label.toUpperCase(), disp(700), tall ? 64 : 50, W - 140, 24)
+  text(ctx, d.label.toUpperCase(), W / 2, top + ah * 0.38 + bs * 0.6, { font: disp(700)(ls), color: C.lime, align: 'center', baseline: 'middle', spacing: 5 })
+  ctx.fillStyle = C.line; ctx.fillRect(W / 2 - 120, top + ah * 0.6, 240, 4)
+  // The sentence: wrap at the largest size that fits in at most 6 lines.
+  let size = tall ? 62 : 48, lines
+  for (; size >= 28; size -= 2) { lines = wrapLines(ctx, d.text, W - 160, body(600)(size), 99); if (lines.length <= 6) break }
+  lines = wrapLines(ctx, d.text, W - 160, body(600)(size), 6)
+  const lh = size * 1.32, y0 = top + ah * 0.66
+  lines.forEach((ln, i) => text(ctx, ln, W / 2, y0 + i * lh, { font: body(600)(size), color: C.ink, align: 'center', baseline: 'top' }))
+}
+
+const DRAWERS = { h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
 
 /** Draw a card onto `canvas`. kind: result | table | preview | award | slide. */
 export function renderCard(canvas, kind, data, format = 'square') {

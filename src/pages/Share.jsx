@@ -4,13 +4,15 @@ import { Download, Share2 } from 'lucide-react'
 import { useLeague } from '../lib/League.jsx'
 import { awardChoices } from '../lib/awardList.js'
 import { computeBadges, trashTalk } from '../lib/fun.js'
+import { allGames, headToHead } from '../lib/matchStats.js'
+import { FACT_KINDS, computeFacts } from '../lib/facts.js'
 import { FORMATS, loadFonts, renderCard } from '../lib/cards.js'
 import { Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion']]
+const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know']]
 
 export default function Share() {
-  const { data, table, finals, awards, ratings, titleRace, nameOf, error } = useLeague()
+  const { data, table, finals, awards, ratings, titleRace, nameOf, history, error } = useLeague()
   const [params, setParams] = useSearchParams()
   const [kind, setKind] = useState(params.get('card') || 'result')
   const [format, setFormat] = useState('square')
@@ -18,12 +20,18 @@ export default function Share() {
   const [slot, setSlot] = useState(params.get('slot') || '')
   const [awardId, setAwardId] = useState(params.get('award') || '')
   const [playerId, setPlayerId] = useState(params.get('player') || '')
+  const [pa, setPa] = useState(params.get('a') || '')
+  const [pb, setPb] = useState(params.get('b') || '')
+  const [factId, setFactId] = useState(params.get('fact') || '')
   const [blob, setBlob] = useState(null)
   const [msg, setMsg] = useState('')
   const canvasRef = useRef(null)
 
   const choices = useMemo(() => (awards ? awardChoices(awards) : []), [awards])
   const latest = useMemo(() => (finals ? [...finals].sort((a, b) => (b.approvedAt || '').localeCompare(a.approvedAt || '') || b.no - a.no)[0] : null), [finals])
+  const everyone = data?.allPlayers?.length ? data.allPlayers : data?.players || []
+  const nameAny = (id) => everyone.find((p) => p.id === id)?.name ?? '?'
+  const facts = useMemo(() => (history && data ? computeFacts(history, (id) => everyone.find((p) => p.id === id)?.name ?? '?') : []), [history, data]) // eslint-disable-line react-hooks/exhaustive-deps
   const nextSlot = data?.matches.find((m) => m.status !== 'final')?.slot
 
   // Build the data for the chosen card, or null when there is nothing to show yet.
@@ -78,9 +86,23 @@ export default function Share() {
       if (data.season.status !== 'finished' || !c?.mp) return null
       return { season, name: c.name, line: `${c.pts} POINTS · GD ${c.gd > 0 ? '+' : ''}${c.gd}`, sub: `${c.w} ${c.w === 1 ? 'win' : 'wins'}, ${c.d} ${c.d === 1 ? 'draw' : 'draws'}, ${c.l} ${c.l === 1 ? 'defeat' : 'defeats'} from ${c.mp} games` }
     }
+    if (kind === 'h2h') {
+      const a = pa || everyone[0]?.id, b = pb || everyone[1]?.id
+      if (!history || !a || !b || a === b) return null
+      const h = headToHead(allGames(history), a, b)
+      if (!h.mp) return null
+      return {
+        season: 'All seasons', a: nameAny(a), b: nameAny(b), w: h.w, dr: h.d, l: h.l, gf: h.gf, ga: h.ga, mp: h.mp, avg: h.avgTotal.toFixed(1),
+        last5: h.last5.map((g) => ({ home: nameAny(g.home), away: nameAny(g.away), hg: g.hg, ag: g.ag, res: g.res, where: `${g.seasonName.replace('Season ', 'S')} #${g.no}` })),
+      }
+    }
+    if (kind === 'fact') {
+      const f = facts.find((x) => x.id === factId) || facts[0]
+      return f ? { season: 'All seasons', kicker: FACT_KINDS[f.kind], big: f.big, label: f.label, text: f.text } : null
+    }
     const a = choices.find((c) => c.id === awardId) || choices[0]
     return a ? { season, kicker: a.kicker, title: a.title, name: a.name, detail: a.detail, what: a.what } : null
-  }, [data, table, finals, latest, kind, matchId, slot, nextSlot, awardId, playerId, choices, ratings, titleRace, nameOf])
+  }, [data, table, finals, latest, kind, matchId, slot, nextSlot, awardId, playerId, choices, ratings, titleRace, nameOf, history, pa, pb, factId, facts]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!card || !canvasRef.current) { setBlob(null); return }
@@ -113,7 +135,7 @@ export default function Share() {
   }
   const pick = (k) => { setKind(k); setParams({ card: k }) }
   const slots = [...new Set(data.matches.map((m) => m.slot))]
-  const emptyText = { result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.', slotresults: 'No slot has been played yet.', profile: '', titlerace: '', titlepick: 'Nobody has made a title pick yet.', champion: 'The Champion card is available once the admin finishes the season.' }[kind]
+  const emptyText = { result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.', slotresults: 'No slot has been played yet.', profile: '', titlerace: '', titlepick: 'Nobody has made a title pick yet.', champion: 'The Champion card is available once the admin finishes the season.', h2h: history ? 'Pick two players who have met. If they never have, there is nothing to show yet.' : 'Loading history…', fact: history ? 'No facts yet.' : 'Loading history…' }[kind]
 
   return (
     <>
@@ -139,6 +161,29 @@ export default function Share() {
                   {data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </Field>
+            )}
+            {kind === 'h2h' && (
+              <div className="grid grid-cols-2 gap-3">
+                {[[pa || everyone[0]?.id, setPa, 'First player'], [pb || everyone[1]?.id, setPb, 'Second player']].map(([v, set, lab]) => (
+                  <Field key={lab} label={lab}>
+                    <select className={inputCls} value={v || ''} onChange={(e) => set(e.target.value)}>
+                      {everyone.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  </Field>
+                ))}
+              </div>
+            )}
+            {kind === 'fact' && facts.length > 0 && (
+              <>
+                <Field label="Fact">
+                  <select className={inputCls} value={factId || facts[0].id} onChange={(e) => setFactId(e.target.value)}>
+                    {Object.entries(FACT_KINDS).map(([k, t]) => (
+                      <optgroup key={k} label={t}>{facts.filter((f) => f.kind === k).map((f) => <option key={f.id} value={f.id}>{f.big} {f.label}</option>)}</optgroup>
+                    ))}
+                  </select>
+                </Field>
+                <button className={`${btnSecondary} mt-2`} onClick={() => setFactId(facts[Math.floor(Math.random() * facts.length)].id)}>Surprise me</button>
+              </>
             )}
             {(kind === 'preview' || kind === 'slotresults') && (
               <Field label="Slot">

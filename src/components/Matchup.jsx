@@ -57,6 +57,7 @@ export default function Matchup({ aId, bId, fixture = false }) {
             <div className="flex h-2 rounded-[2px] overflow-hidden bg-raised" role="img" aria-label={`${name(aId)} ${h.w} wins, ${h.d} draws, ${name(bId)} ${h.l} wins`}>
               <span className="bg-lime" style={{ width: `${(h.w / total) * 100}%` }} /><span className="bg-ink-muted" style={{ width: `${(h.d / total) * 100}%` }} /><span className="bg-brand-bright" style={{ width: `${(h.l / total) * 100}%` }} />
             </div>
+            <p className="mb-1 mt-3"><Link to={`/share?card=h2h&a=${aId}&b=${bId}`} className="text-brand-bright">Share this as a card</Link></p>
             <p className="text-ink-muted text-[13px] mt-2">Goals {h.gf}–{h.ga} · {f1(h.avgTotal)} goals a game{h.biggestWin ? ` · ${name(aId)}'s biggest win ${h.biggestWin.gf}–${h.biggestWin.ga}` : ''}{h.biggestLoss ? ` · ${name(bId)}'s biggest win ${h.biggestLoss.ga}–${h.biggestLoss.gf}` : ''}</p>
           </>
         )}
