@@ -8,6 +8,9 @@ export default function GameStatsView({ stats, imagePath, hg, ag, homeName, away
   const ok = stats && statsMatchScore(stats, hg, ag)
   if (!ok && !url) return null
   const tl = ok ? timeline(stats) : []
+  // Rows from the stats tabs that are not one of the headline stats above (Key Pass, First Time, Ground...).
+  const shown = new Set(Object.values(STAT_LABELS).map((l) => l.toLowerCase()))
+  const more = ok ? (stats.rows || []).filter((r) => !shown.has(r.label.toLowerCase())) : []
   const keys = ok ? Object.keys(STAT_LABELS).filter((k) => stats.home?.[k] != null || stats.away?.[k] != null) : []
   return (
     <div className="space-y-4">
@@ -30,6 +33,18 @@ export default function GameStatsView({ stats, imagePath, hg, ag, homeName, away
               <span className="display text-[18px] text-right">{stats.home?.[k] ?? '–'}{k === 'possession' && stats.home?.[k] != null ? '%' : ''}</span>
               <span className="label text-center min-w-[8rem]">{STAT_LABELS[k]}</span>
               <span className="display text-[18px]">{stats.away?.[k] ?? '–'}{k === 'possession' && stats.away?.[k] != null ? '%' : ''}</span>
+            </div>
+          ))}
+        </Card>
+      )}
+      {more.length > 0 && (
+        <Card title="More stats">
+          <div className="grid grid-cols-[1fr_auto_1fr] gap-3 pb-1 font-semibold"><span className="text-right">{homeName}</span><span className="min-w-[8rem]" /><span>{awayName}</span></div>
+          {more.map((r) => (
+            <div key={r.label} className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 py-1 border-t border-line">
+              <span className="display text-[17px] text-right">{r.home ?? '–'}</span>
+              <span className="label text-center min-w-[8rem]">{r.label}</span>
+              <span className="display text-[17px]">{r.away ?? '–'}</span>
             </div>
           ))}
         </Card>

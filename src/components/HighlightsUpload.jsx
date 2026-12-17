@@ -18,9 +18,9 @@ export default function HighlightsUpload({ playerId, pin, uploaderIsHome, onResu
   const [state, setState] = useState({ busy: false, previews: [], progress: '', warnings: [], error: '', done: false })
   const ready = playerId && pin.length >= 4
 
-  // Up to three pictures of one game (results, stats, highlights). Each is read on its own, then merged.
+  // Up to six pictures of one game (results, stats, highlights). Each is read on its own, then merged.
   const pick = async (fileList) => {
-    const files = [...(fileList || [])].slice(0, 3)
+    const files = [...(fileList || [])].slice(0, 6)
     if (!files.length) return
     setState({ busy: true, previews: files.map((f) => URL.createObjectURL(f)), progress: '', warnings: [], error: '', done: false })
     try {
@@ -51,7 +51,7 @@ export default function HighlightsUpload({ playerId, pin, uploaderIsHome, onResu
   return (
     <div className="bg-surface border border-line rounded-[6px] p-4 space-y-3">
       <p className="font-semibold">Snap the match screens <span className="text-ink-muted font-normal">(optional)</span></p>
-      <p className="text-ink-muted text-[13px]">Upload up to 3 pictures of the same game: the results screen, plus the stats and highlights screens for goal times and stats. We read them for you, so you only check the numbers. Pick your name and PIN first.</p>
+      <p className="text-ink-muted text-[13px]">Upload up to 6 pictures of the same game: the results screen plus the stats tabs (Summary, Shooting, Passing, Defending, Events for goal times). We read them for you, so you only check the numbers. Pick your name and PIN first.</p>
       <Field label="On the screenshot, my team is on the">
         <select className={inputCls} value={left ? 'left' : 'right'} onChange={(e) => setLeft(e.target.value === 'left')}>
           <option value="left">left</option><option value="right">right</option>

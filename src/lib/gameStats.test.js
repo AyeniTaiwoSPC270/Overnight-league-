@@ -58,3 +58,19 @@ describe('mergeReadings', () => {
     expect(readingWeight(stats)).toBeGreaterThan(readingWeight(score))
   })
 })
+
+describe('rows from any tab', () => {
+  const passing = { left: { goals: 7 }, right: { goals: 0 }, scorers: [], stats: { left: {}, right: {} }, rows: [{ label: 'Total Passes', left: 107, right: 54 }, { label: 'Key Pass', left: 13, right: 0 }, { label: 'Key Pass', left: 99, right: 99 }, { label: 'Junk', left: null, right: null }] }
+  it('keeps every labelled row and fills the headline stat from a known label', () => {
+    const r = readingToStats(passing)
+    expect(r.stats.home.passes).toBe(107); expect(r.stats.away.passes).toBe(54)
+    expect(r.stats.rows).toEqual([{ label: 'Total Passes', home: 107, away: 54 }, { label: 'Key Pass', home: 13, away: 0 }])
+  })
+  it('flips rows with the sides when the uploader was on the right', () => {
+    expect(readingToStats(passing, { swap: true }).stats.rows[0]).toEqual({ label: 'Total Passes', home: 54, away: 107 })
+  })
+  it('merges rows across pictures without repeating a label', () => {
+    const m = mergeReadings([passing, { ...passing, rows: [{ label: 'Key Pass', left: 1, right: 1 }, { label: 'Tackles', left: 5, right: 4 }] }])
+    expect(readingToStats(m).stats.rows.map((r) => r.label)).toEqual(['Total Passes', 'Key Pass', 'Tackles']) // the empty 'Junk' row is dropped when cleaned
+  })
+})

@@ -103,3 +103,4 @@ When submitting a league score or a friendly, a player can upload up to three pi
 - Pictures are shrunk in the browser to under 1 MB and stored in the public `highlights` bucket. `src/lib/highlights.js` clamps everything the AI returns and drops a goal timeline that does not match the score.
 - `/stats` shows the awards built from it (quickest goal, bottler, comeback king, late goals, per-game stats); the match page shows the timeline, stat bars and picture; Share has Goal timeline and Match stats cards. League games only: friendlies keep their screenshots but feed no award.
 - Migration: `supabase/migrations/20261219_highlights.sql`.
+- Every labelled row on a stats tab is kept (`stats.rows`, home/away), so any tab (Summary, Shooting, Passing, Defending) works without a code change; rows whose label is a known stat also fill the headline stats. Up to six pictures per game.

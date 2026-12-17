@@ -6,6 +6,23 @@ const STAT_KEYS = ['possession', 'shots', 'shotsOnTarget', 'passes', 'tackles', 
 export const STAT_LABELS = { possession: 'Possession', shots: 'Shots', shotsOnTarget: 'Shots on target', passes: 'Passes', tackles: 'Tackles', tacklesWon: 'Tackles won', dribbles: 'Dribbles', interceptions: 'Interceptions', fouls: 'Fouls', offsides: 'Offsides', corners: 'Corners', saves: 'Saves', xg: 'Expected goals', dribbleSuccess: 'Dribble success', shotAccuracy: 'Shot accuracy', passAccuracy: 'Pass accuracy' }
 const num = (v, max) => (Number.isFinite(Number(v)) && v !== null && v !== '' && Number(v) >= 0 && Number(v) <= max ? Number(v) : null)
 
+// Printed labels that mean one of our standard stats, so a row read from any tab also fills the headline numbers.
+const LABEL_KEYS = { 'possession %': 'possession', possession: 'possession', shots: 'shots', 'shots on target': 'shotsOnTarget', passes: 'passes', 'total passes': 'passes', tackles: 'tackles', 'tackles won': 'tacklesWon', dribbles: 'dribbles', interceptions: 'interceptions', fouls: 'fouls', 'fouls committed': 'fouls', offsides: 'offsides', offside: 'offsides', corners: 'corners', saves: 'saves', 'expected goals': 'xg', 'dribble success rate': 'dribbleSuccess', 'shot accuracy': 'shotAccuracy', 'pass accuracy': 'passAccuracy' }
+const norm = (l) => String(l || '').trim().toLowerCase()
+
+/** Every labelled row the reader saw, cleaned: a short label and two sane numbers (either may be missing). Capped so a bad read cannot bloat a game. */
+function cleanRows(raw) {
+  const seen = new Set(), out = []
+  for (const r of Array.isArray(raw) ? raw : []) {
+    const label = typeof r?.label === 'string' ? r.label.trim().slice(0, 40) : ''
+    const left = num(r?.left, 9999), right = num(r?.right, 9999)
+    if (!label || (left === null && right === null) || seen.has(norm(label))) continue
+    seen.add(norm(label)); out.push({ label, left, right })
+    if (out.length >= 45) break
+  }
+  return out
+}
+
 /** Clean one side's stats object: only known keys, only sane numbers. */
 function cleanSide(raw) {
   const out = {}
@@ -41,9 +58,20 @@ export function readingToStats(reading, { swap = false } = {}) {
     if (side.shotsOnTarget != null && side.shots != null && side.shotsOnTarget > side.shots) { warnings.push(`${name === 'home' ? 'Home' : 'Away'} shots on target is more than shots, so shots were dropped. Check the picture.`); delete side.shots; delete side.shotsOnTarget }
     if (side.tacklesWon != null && side.tackles != null && side.tacklesWon > side.tackles) { warnings.push(`${name === 'home' ? 'Home' : 'Away'} tackles won is more than tackles, so both were dropped.`); delete side.tackles; delete side.tacklesWon }
   }
+  // Rows from any tab also fill the standard stats that the headline views and awards use (first source wins).
+  const rows = cleanRows(reading.rows)
+  for (const r of rows) {
+    const key = LABEL_KEYS[norm(r.label)]
+    if (!key) continue
+    const [h, a] = swap ? [r.right, r.left] : [r.left, r.right]
+    if (home[key] == null && h != null) home[key] = h
+    if (away[key] == null && a != null) away[key] = a
+  }
   const hasStats = Object.keys(home).length + Object.keys(away).length > 0
-  const stats = (timelineOk && goals.length) || hasStats
-    ? { goals: timelineOk ? goals : [], home, away, confidence: reading.confidence || null }
+  // `rows` are stored home/away (not left/right) so a game reads the same whichever way the screen was framed.
+  const outRows = rows.map((r) => (swap ? { label: r.label, home: r.right, away: r.left } : { label: r.label, home: r.left, away: r.right }))
+  const stats = (timelineOk && goals.length) || hasStats || outRows.length
+    ? { goals: timelineOk ? goals : [], home, away, rows: outRows, confidence: reading.confidence || null }
     : null
   return { hg, ag, stats, warnings }
 }
@@ -85,7 +113,7 @@ export function gameStory(stats, hg, ag) {
 export function readingWeight(r) {
   if (!r || r.error) return 0
   const n = (o) => Object.values(o || {}).filter((v) => v != null).length
-  return (Array.isArray(r.scorers) ? r.scorers.length : 0) * 2 + n(r.stats?.left) + n(r.stats?.right)
+  return (Array.isArray(r.scorers) ? r.scorers.length : 0) * 2 + n(r.stats?.left) + n(r.stats?.right) + (Array.isArray(r.rows) ? r.rows.length : 0)
 }
 
 /**
@@ -101,5 +129,8 @@ export function mergeReadings(readings) {
   const stat = (k) => { const out = {}; for (const r of good) for (const [key, v] of Object.entries(r.stats?.[k] || {})) if (out[key] == null && v != null) out[key] = v; return out }
   const rank = { high: 3, medium: 2, low: 1 }
   const confidence = good.map((r) => r.confidence).sort((a, b) => (rank[a] || 0) - (rank[b] || 0))[0] || null // the weakest picture sets it
-  return { left: side('left'), right: side('right'), scorers, stats: { left: stat('left'), right: stat('right') }, confidence }
+  // Rows from different tabs are different rows; a label seen twice keeps its first reading.
+  const rows = [], have = new Set()
+  for (const r of good) for (const row of r.rows || []) if (row?.label && !have.has(norm(row.label))) { have.add(norm(row.label)); rows.push(row) }
+  return { left: side('left'), right: side('right'), scorers, stats: { left: stat('left'), right: stat('right') }, rows, confidence }
 }

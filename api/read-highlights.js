@@ -25,10 +25,12 @@ Reply with ONLY one JSON object, no prose, in this exact shape:
    "left":  {"possession": number|null, "shots": number|null, "shotsOnTarget": number|null, "passes": number|null, "tackles": number|null, "tacklesWon": number|null, "dribbles": number|null, "interceptions": number|null, "fouls": number|null, "offsides": number|null, "corners": number|null, "saves": number|null, "xg": number|null, "dribbleSuccess": number|null, "shotAccuracy": number|null, "passAccuracy": number|null},
    "right": {same keys}
  },
+ "rows": [{"label": string, "left": number|null, "right": number|null}],
  "confidence": "high"|"medium"|"low"
 }
+"rows" lists EVERY labelled row of the stats table on screen, exactly as printed, in order, whatever the tab (Summary, Possession, Shooting, Passing, Defending, ...), e.g. {"label":"Key Pass","left":13,"right":0}. Include percentages as plain numbers. Skip section headings (like "STYLE") and rows with no numbers.
 How to read a stats table: each row is  [left number]  [LABEL]  [right number]  on ONE horizontal line. Work row by row. Take a number only from the row whose printed label matches the stat; never use the number from the row above or below, even when a coloured bar is drawn nearby. Only fill a stat if its exact label is on screen:
- possession = "Possession %"; shots = "Shots"; shotsOnTarget = "Shots on Target"; passes = "Passes"; tackles = "Tackles"; tacklesWon = "Tackles Won"; dribbles = "Dribbles" (a count); interceptions = "Interceptions"; fouls = "Fouls" or "Fouls Committed"; offsides = "Offsides"; corners = "Corners"; saves = "Saves"; xg = "Expected Goals".
+ possession = "Possession %"; shots = "Shots"; shotsOnTarget = "Shots on Target"; passes = "Passes" or "Total Passes"; tackles = "Tackles"; tacklesWon = "Tackles Won"; dribbles = "Dribbles" (a count); interceptions = "Interceptions"; fouls = "Fouls" or "Fouls Committed"; offsides = "Offsides"; corners = "Corners"; saves = "Saves"; xg = "Expected Goals".
 Ignore "Ball Recovery Time", free kicks and penalty kicks. The big circles show percentages: "Dribble Success Rate" -> dribbleSuccess, "Shot Accuracy" -> shotAccuracy, "Pass Accuracy" -> passAccuracy (left circle = left team).
 Left/right is where the team is drawn on screen. A goal minute like 45+2 is 47. Use null for anything you cannot read; never guess. If this is not a football match screen, return {"error":"not a match screen"}.`
 
