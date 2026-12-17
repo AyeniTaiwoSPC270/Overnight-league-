@@ -42,7 +42,7 @@ function makeSupabaseStore() {
       // The live season if there is one, else the latest (for example right after finishing a season).
       const season = seasons.find((x) => x.status === 'live') ?? seasons[0]
       if (!season) throw new Error('No season found. Did you run seed.sql?')
-      const [entries, matches, subs, slots, preds, cfg, everyone, picks, oddsRows, slipRows] = await Promise.all([
+      const [entries, matches, subs, slots, preds, cfg, everyone, picks, oddsRows, slipRows, friendlyRows] = await Promise.all([
         sb.from('entries').select('id,clubs,player:players(id,name)').eq('season_id', season.id).then(must),
         sb.from('matches').select('*').eq('season_id', season.id).order('match_no').then(must),
         sb.from('submissions').select('*, match:matches!inner(season_id)').eq('match.season_id', season.id).eq('status', 'pending').then(must),
@@ -53,6 +53,8 @@ function makeSupabaseStore() {
         sb.from('title_picks').select('player_id,pick_id').eq('season_id', season.id).then(must),
         sb.from('match_odds').select('match_id,home,draw,away,line,over,under,match:matches!inner(season_id)').eq('match.season_id', season.id).then(must),
         sb.from('bet_slips').select('id,player_id,stake,total_odds,placed_at,legs:bet_legs(match_id,market,pick,odds,line)').eq('season_id', season.id).order('placed_at').then(must),
+        // Friendlies are casual games outside the league: read here, but never mixed into matches.
+        sb.from('friendlies').select('*').order('created_at', { ascending: false }).then(must),
       ])
       const byEntry = new Map(entries.map((e) => [e.id, e.player.id]))
       return {
@@ -73,6 +75,7 @@ function makeSupabaseStore() {
         odds: oddsRows.map((o) => ({ matchId: o.match_id, home: Number(o.home), draw: Number(o.draw), away: Number(o.away), line: Number(o.line), over: Number(o.over), under: Number(o.under) })),
         slips: slipRows.map((x) => ({ id: x.id, playerId: x.player_id, stake: x.stake, totalOdds: Number(x.total_odds), placedAt: x.placed_at,
           legs: x.legs.map((l) => ({ matchId: l.match_id, market: l.market, pick: l.pick, odds: Number(l.odds), line: l.line == null ? null : Number(l.line) })) })),
+        friendlies: friendlyRows.map((f) => ({ id: f.id, home: f.home_id, away: f.away_id, hg: f.home_goals, ag: f.away_goals, status: f.status, createdAt: f.created_at })),
         allPlayers: everyone, seasons, config: { predictOwnMatch: (cfg.find((c) => c.key === 'predict_own_match')?.value ?? 'true') === 'true' },
       }
     },
@@ -99,11 +102,15 @@ function makeSupabaseStore() {
     // Live updates: any change to results, submissions or slots triggers a reload.
     subscribe(onChange) {
       const ch = sb.channel('league')
-      for (const table of ['matches', 'submissions', 'slots', 'predictions', 'title_picks', 'match_odds', 'bet_slips', 'bet_legs']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
+      for (const table of ['matches', 'submissions', 'slots', 'predictions', 'title_picks', 'match_odds', 'bet_slips', 'bet_legs', 'friendlies']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
       ch.subscribe()
       return () => sb.removeChannel(ch)
     },
     verifyAdmin: (pin) => rpc('verify_admin', { p_pin: pin }),
+    friendlySubmit: (a) => rpc('friendly_submit', { p_player: a.playerId, p_pin: a.pin, p_opponent: a.opponentId, p_my_goals: a.myGoals, p_their_goals: a.theirGoals }),
+    friendlyConfirm: (id, playerId, pin) => rpc('friendly_confirm', { p_id: id, p_player: playerId, p_pin: pin }),
+    friendlyDrop: (id, playerId, pin) => rpc('friendly_drop', { p_id: id, p_player: playerId, p_pin: pin }),
+    friendlyDelete: (id, adminPin) => rpc('friendly_admin_delete', { p_id: id, p_admin_pin: adminPin }),
     submitScore: (a) => rpc('submit_score', { p_match: a.matchId, p_player: a.playerId, p_pin: a.pin, p_hg: a.hg, p_ag: a.ag, p_home_club: a.homeClub || null, p_away_club: a.awayClub || null }),
     approve: (id, pin) => rpc('approve_submission', { p_sub: id, p_admin_pin: pin }),
     editApprove: (id, pin, r) => rpc('edit_and_approve', { p_sub: id, p_admin_pin: pin, p_hg: r.hg, p_ag: r.ag, p_home_club: r.homeClub || null, p_away_club: r.awayClub || null }),
@@ -167,7 +174,7 @@ function makeDemoStore() {
       season: { id: 'demo', name: 'Season 2', status: 'live' }, players, matches,
       submissions: [{ id: 's1', matchId: 'm25', hg: 2, ag: 1, homeClub: 'Club 1A', awayClub: 'Club 5B', by: 'p1', createdAt: new Date().toISOString() }],
       slots: Array.from({ length: 14 }, (_, i) => ({ slot: i + 1, startedAt: i < 6 ? new Date(2026, 11, i + 1).toISOString() : null })),
-      predictions: [], titlePicks: [], odds: [], slips: [], myPicks: [], archive: [], extras: [], config: { predictOwnMatch: true },
+      predictions: [], titlePicks: [], odds: [], slips: [], friendlies: [], myPicks: [], archive: [], extras: [], config: { predictOwnMatch: true },
       seasons: [{ id: 'demo', name: 'Season 2', status: 'live' }],
     }
   }
@@ -316,6 +323,27 @@ function makeDemoStore() {
     },
     subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb) },
     async verifyAdmin(pin) { adminOk(pin); return { ok: true } },
+    async friendlySubmit(a) {
+      if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      if (!a.opponentId || a.opponentId === a.playerId) throw new Error('Pick an opponent who is not you.')
+      state.friendlies = state.friendlies || []
+      state.friendlies.unshift({ id: `f${Date.now()}`, home: a.playerId, away: a.opponentId, hg: a.myGoals, ag: a.theirGoals, status: 'pending', createdAt: new Date().toISOString() })
+      save(); return { ok: true }
+    },
+    async friendlyConfirm(id, playerId, pin) {
+      if (pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      const f = (state.friendlies || []).find((x) => x.id === id)
+      if (!f) throw new Error('That friendly no longer exists.')
+      if (f.away !== playerId) throw new Error('Only the opponent can confirm this score.')
+      f.status = 'confirmed'; save(); return { ok: true }
+    },
+    async friendlyDrop(id, playerId, pin) {
+      if (pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      const f = (state.friendlies || []).find((x) => x.id === id)
+      if (!f || f.status === 'confirmed' || ![f.home, f.away].includes(playerId)) throw new Error('Only the two players can remove a waiting friendly.')
+      state.friendlies = state.friendlies.filter((x) => x.id !== id); save(); return { ok: true }
+    },
+    async friendlyDelete(id, pin) { adminOk(pin); state.friendlies = (state.friendlies || []).filter((x) => x.id !== id); save(); return { ok: true } },
     async submitScore(a) {
       if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
       const m = match(a.matchId)

@@ -19,6 +19,7 @@ import Seasons from './pages/Seasons.jsx'
 import AllTime from './pages/AllTime.jsx'
 import HallOfFame from './pages/HallOfFame.jsx'
 import Share from './pages/Share.jsx'
+import Friendlies from './pages/Friendlies.jsx'
 import Bets from './pages/Bets.jsx'
 
 createRoot(document.getElementById('root')).render(
@@ -35,6 +36,7 @@ createRoot(document.getElementById('root')).render(
             <Route path="players" element={<Players />} />
             <Route path="players/:id" element={<Players />} />
             <Route path="h2h" element={<H2H />} />
+            <Route path="friendlies" element={<Friendlies />} />
             <Route path="awards" element={<Awards />} />
             <Route path="predictions" element={<Predictions />} />
             <Route path="bets" element={<Bets />} />

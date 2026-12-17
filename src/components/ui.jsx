@@ -5,7 +5,7 @@ import { useLeague } from '../lib/League.jsx'
 
 const ic = { size: 20, strokeWidth: 1.75 }
 
-const NAV = [['/', 'Home'], ['/table', 'Table'], ['/fixtures', 'Fixtures'], ['/players', 'Players'], ['/h2h', 'Head-to-head'], ['/awards', 'Awards'], ['/predictions', 'Predictions'], ['/bets', 'Bets'], ['/title-race', 'Title race'], ['/seasons', 'Seasons'], ['/all-time', 'All-time'], ['/hall-of-fame', 'Hall of fame'], ['/share', 'Share'], ['/admin', 'Admin']]
+const NAV = [['/', 'Home'], ['/table', 'Table'], ['/fixtures', 'Fixtures'], ['/players', 'Players'], ['/h2h', 'Head-to-head'], ['/friendlies', 'Friendlies'], ['/awards', 'Awards'], ['/predictions', 'Predictions'], ['/bets', 'Bets'], ['/title-race', 'Title race'], ['/seasons', 'Seasons'], ['/all-time', 'All-time'], ['/hall-of-fame', 'Hall of fame'], ['/share', 'Share'], ['/admin', 'Admin']]
 
 export function Layout() {
   const { isDemo, adminPin, lockAdmin } = useLeague()

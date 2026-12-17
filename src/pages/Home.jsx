@@ -7,6 +7,14 @@ import { MatchRow } from './Fixtures.jsx'
 import { awardRows } from '../lib/awardList.js'
 import { Count, Floaters } from '../components/Motion.jsx'
 import { computeHallOfFame } from '../lib/stats.js'
+import FriendlyList from '../components/FriendlyList.jsx'
+
+/** The last few confirmed friendlies. Hidden until there is one, so a quiet week adds nothing to Home. */
+function LatestFriendlies({ data }) {
+  const recent = (data.friendlies || []).filter((f) => f.status === 'confirmed').slice(0, 4)
+  if (!recent.length) return null
+  return <Card title="Latest friendlies" right={<Link to="/friendlies">All friendlies</Link>}><FriendlyList items={recent} /></Card>
+}
 
 // The current event flyer, a fixed file in public/. To change it, replace public/flyer.jpg (1080x1920);
 // to take it down, set FLYER to null.
@@ -108,6 +116,7 @@ function FinishedHome({ data, table, finals, awards, history }) {
           <p className="text-ink-muted text-[13px] mt-3">The next season has not started yet. Check back soon.</p>
           <a href="/overnight-league-trailer.mp4" className="display inline-flex items-center mt-3 h-11 px-4 rounded-[6px] bg-brand text-ink tracking-[0.08em]">Watch the trailer</a>
         </Card>
+        <LatestFriendlies data={data} />
       </div>
     </>
   )
@@ -178,6 +187,7 @@ export default function Home() {
               </div>
             ))}
           </Card>
+          <LatestFriendlies data={data} />
         </div>
       </div>
     </>

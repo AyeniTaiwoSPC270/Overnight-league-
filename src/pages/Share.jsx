@@ -10,7 +10,7 @@ import { FORMATS, loadFonts, renderCard } from '../lib/cards.js'
 import { makeZip } from '../lib/zip.js'
 import { Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know']]
+const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know'], ['friendly', 'Friendly']]
 
 export default function Share() {
   const { data, table, finals, awards, ratings, titleRace, nameOf, history, error } = useLeague()
@@ -24,6 +24,8 @@ export default function Share() {
   const [pa, setPa] = useState(params.get('a') || '')
   const [pb, setPb] = useState(params.get('b') || '')
   const [factId, setFactId] = useState(params.get('fact') || '')
+  const [friendlyId, setFriendlyId] = useState(params.get('friendly') || '')
+  const confirmedFriendlies = useMemo(() => (data?.friendlies || []).filter((f) => f.status === 'confirmed'), [data])
   const [blob, setBlob] = useState(null)
   const [msg, setMsg] = useState('')
   const [zipping, setZipping] = useState(0) // how many fact cards are drawn so far, 0 when idle
@@ -44,6 +46,10 @@ export default function Share() {
       const m = finals.find((x) => x.id === matchId) || latest
       if (!m) return null
       return { season, label: `Full time · Match ${m.no} · Slot ${m.slot}`, home: nameOf(m.home), away: nameOf(m.away), hg: m.hg, ag: m.ag, homeClub: m.homeClub, awayClub: m.awayClub }
+    }
+    if (kind === 'friendly') {
+      const f = confirmedFriendlies.find((x) => x.id === friendlyId) || confirmedFriendlies[0]
+      return f ? { season: 'Friendlies', label: 'Friendly · Full time', home: nameOf(f.home), away: nameOf(f.away), hg: f.hg, ag: f.ag } : null
     }
     if (kind === 'table') {
       const last = Math.max(0, ...finals.map((m) => m.slot))
@@ -104,7 +110,7 @@ export default function Share() {
     }
     const a = choices.find((c) => c.id === awardId) || choices[0]
     return a ? { season, kicker: a.kicker, title: a.title, name: a.name, detail: a.detail, what: a.what } : null
-  }, [data, table, finals, latest, kind, matchId, slot, nextSlot, awardId, playerId, choices, ratings, titleRace, nameOf, history, pa, pb, factId, facts]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, table, finals, latest, kind, matchId, slot, nextSlot, awardId, playerId, choices, ratings, titleRace, nameOf, history, pa, pb, factId, facts, confirmedFriendlies, friendlyId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!card || !canvasRef.current) { setBlob(null); return }
@@ -161,7 +167,7 @@ export default function Share() {
   }
   const pick = (k) => { setKind(k); setParams({ card: k }) }
   const slots = [...new Set(data.matches.map((m) => m.slot))]
-  const emptyText = { result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.', slotresults: 'No slot has been played yet.', profile: '', titlerace: '', titlepick: 'Nobody has made a title pick yet.', champion: 'The Champion card is available once the admin finishes the season.', h2h: history ? 'Pick two players who have met. If they never have, there is nothing to show yet.' : 'Loading history…', fact: history ? 'No facts yet.' : 'Loading history…' }[kind]
+  const emptyText = { friendly: 'No confirmed friendlies yet.', result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.', slotresults: 'No slot has been played yet.', profile: '', titlerace: '', titlepick: 'Nobody has made a title pick yet.', champion: 'The Champion card is available once the admin finishes the season.', h2h: history ? 'Pick two players who have met. If they never have, there is nothing to show yet.' : 'Loading history…', fact: history ? 'No facts yet.' : 'Loading history…' }[kind]
 
   return (
     <>
@@ -178,6 +184,13 @@ export default function Share() {
               <Field label="Match">
                 <select className={inputCls} value={matchId || latest?.id || ''} onChange={(e) => setMatchId(e.target.value)}>
                   {[...finals].sort((a, b) => b.no - a.no).map((m) => <option key={m.id} value={m.id}>#{m.no} · {nameOf(m.home)} {m.hg}–{m.ag} {nameOf(m.away)}</option>)}
+                </select>
+              </Field>
+            )}
+            {kind === 'friendly' && confirmedFriendlies.length > 0 && (
+              <Field label="Friendly">
+                <select className={inputCls} value={friendlyId || confirmedFriendlies[0].id} onChange={(e) => setFriendlyId(e.target.value)}>
+                  {confirmedFriendlies.map((f) => <option key={f.id} value={f.id}>{nameOf(f.home)} {f.hg}–{f.ag} {nameOf(f.away)}</option>)}
                 </select>
               </Field>
             )}

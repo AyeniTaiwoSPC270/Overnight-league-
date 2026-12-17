@@ -506,7 +506,7 @@ function drawFact(ctx, W, H, d) {
   lines.forEach((ln, i) => text(ctx, ln, W / 2, y0 + i * lh, { font: body(600)(size), color: C.ink, align: 'center', baseline: 'top' }))
 }
 
-const DRAWERS = { h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
+const DRAWERS = { h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, friendly: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
 
 /** Draw a card onto `canvas`. kind: result | table | preview | award | slide. */
 export function renderCard(canvas, kind, data, format = 'square') {

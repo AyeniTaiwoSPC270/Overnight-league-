@@ -35,18 +35,19 @@ function CompareRow({ label, a, b, fmt = f1, better = 'high' }) {
 }
 
 /** `aHome` is true on a fixture (player A is at home), so the venue rows compare home form with away form. */
-export default function Matchup({ aId, bId, fixture = false }) {
+export default function Matchup({ aId, bId, fixture = false, games: gamesOverride = null }) {
   const { history, data } = useLeague()
   const name = (id) => data.allPlayers?.find((p) => p.id === id)?.name ?? data.players.find((p) => p.id === id)?.name ?? '?'
   if (!history) return <p className="text-ink-muted">Loading history…</p>
-  const games = allGames(history)
+  // `games` lets the Friendlies page compare players on friendly games only; the league keeps using history.
+  const games = gamesOverride || allGames(history)
   const h = headToHead(games, aId, bId)
   const la = playerGames(games, aId), lb = playerGames(games, bId)
   const ta = goalTrends(la), tb = goalTrends(lb)
   const total = h.mp || 1
   return (
     <div className="space-y-4">
-      <Card title="Head-to-head" right={`${h.mp} meeting${h.mp === 1 ? '' : 's'}, all seasons`}>
+      <Card title="Head-to-head" right={`${h.mp} meeting${h.mp === 1 ? '' : 's'}${gamesOverride ? ', friendlies' : ', all seasons'}`}>
         {h.mp === 0 ? <p className="text-ink-muted">They have never played each other. The odds lean on their form against everyone else.</p> : (
           <>
             <div className="grid grid-cols-3 text-center mb-2">
@@ -57,7 +58,7 @@ export default function Matchup({ aId, bId, fixture = false }) {
             <div className="flex h-2 rounded-[2px] overflow-hidden bg-raised" role="img" aria-label={`${name(aId)} ${h.w} wins, ${h.d} draws, ${name(bId)} ${h.l} wins`}>
               <span className="bg-lime" style={{ width: `${(h.w / total) * 100}%` }} /><span className="bg-ink-muted" style={{ width: `${(h.d / total) * 100}%` }} /><span className="bg-brand-bright" style={{ width: `${(h.l / total) * 100}%` }} />
             </div>
-            <p className="mb-1 mt-3"><Link to={`/share?card=h2h&a=${aId}&b=${bId}`} className="text-brand-bright">Share this as a card</Link></p>
+            {!gamesOverride && <p className="mb-1 mt-3"><Link to={`/share?card=h2h&a=${aId}&b=${bId}`} className="text-brand-bright">Share this as a card</Link></p>}
             <p className="text-ink-muted text-[13px] mt-2">Goals {h.gf}–{h.ga} · {f1(h.avgTotal)} goals a game{h.biggestWin ? ` · ${name(aId)}'s biggest win ${h.biggestWin.gf}–${h.biggestWin.ga}` : ''}{h.biggestLoss ? ` · ${name(bId)}'s biggest win ${h.biggestLoss.ga}–${h.biggestLoss.gf}` : ''}</p>
           </>
         )}

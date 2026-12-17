@@ -90,3 +90,7 @@ All three phases are built. Not built: the prize pool (deliberately kept off the
 **Odds and bets.** Every game on Fixtures shows pretend odds (1 X 2 and over/under goals), priced from the games played before it; played games light up the winners. The Bets page has a fake-coin wallet (1000 to start), singles and multis, and a leaderboard. Admin → Bets publishes the odds that bets are priced at (`publish_odds`); `place_bet` re-checks the PIN, the slot lock and the stored odds. Settlement is never stored, it is worked out from results (`src/lib/bets.js`). Migration: `supabase/migrations/20261216_bets.sql`. No real money.
 
 **Site motion.** Pages rise in on every tab change, card headers sweep and shine, numbers count up (and tick from old to new on a live result), table rows glide to their new place when positions change (climbers flash lime, fallers red), and Title race has animated bars. Helpers are in `src/components/Motion.jsx`, styles are the `mo-*` classes in `src/index.css`. Motion plays for everyone by choice.
+
+## Friendlies
+
+`/friendlies` is for casual games outside the league. One player logs the score with their PIN and the opponent confirms it with theirs (`friendly_submit` / `friendly_confirm`). Only confirmed games count. They have their own table and head-to-head, and are never mixed into league matches, odds, awards, recaps or facts. Admins can delete any friendly. Migration: `supabase/migrations/20261218_friendlies.sql`.
