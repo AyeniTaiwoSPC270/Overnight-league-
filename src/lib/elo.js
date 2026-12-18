@@ -4,8 +4,16 @@
 // style). Games are replayed in order: season by season, then by match number.
 export const ELO_START = 1500
 export const ELO_K = 32
+// Player cards. Shown on the "How player cards work" share card (rules.js), so change them here only.
+export const CARD_AVG = 72 // a league-average rating
+export const CARD_SPREAD = 12 // rating points per standard deviation from the average
+export const CARD_MIN = 30, CARD_MAX = 99
+export const ELO_PER_OVR = 10 // every 10 Elo above or below 1500 is one point of OVR
+export const EXP_BASE = 40, EXP_PER_GAME = 1.5
+export const FORM_GAMES = 5
+export const TIERS = { gold: 80, silver: 70 } // OVR needed for each colour
 
-const marginFactor = (gd) => (gd <= 1 ? 1 : gd === 2 ? 1.5 : (11 + gd) / 8)
+export const marginFactor = (gd) => (gd <= 1 ? 1 : gd === 2 ? 1.5 : (11 + gd) / 8)
 export const expected = (ra, rb) => 1 / (1 + 10 ** ((rb - ra) / 400))
 
 /**
@@ -40,7 +48,7 @@ export function computeElo(history) {
   })).sort((x, y) => y.elo - x.elo || x.name.localeCompare(y.name)).map((row, i) => ({ ...row, rank: i + 1 }))
 }
 
-const clamp = (v) => Math.max(30, Math.min(99, Math.round(v)))
+const clamp = (v) => Math.max(CARD_MIN, Math.min(CARD_MAX, Math.round(v)))
 const ppgOf = (gs) => (gs.length ? gs.reduce((t, g) => t + (g.gf > g.ga ? 3 : g.gf === g.ga ? 1 : 0), 0) / gs.length : 0)
 const avg = (gs, f) => (gs.length ? gs.reduce((t, g) => t + f(g), 0) / gs.length : 0)
 
@@ -49,7 +57,7 @@ const METRICS = [
   { key: 'ATT', label: 'Attack', raw: (g) => avg(g, (x) => x.gf) },
   { key: 'DEF', label: 'Defence', raw: (g) => -avg(g, (x) => x.ga) },
   { key: 'WIN', label: 'Win rate', raw: (g) => avg(g, (x) => (x.gf > x.ga ? 1 : 0)) },
-  { key: 'FRM', label: 'Form', raw: (g) => ppgOf(g.slice(-5)) },
+  { key: 'FRM', label: 'Form', raw: (g) => ppgOf(g.slice(-FORM_GAMES)) },
   { key: 'CS', label: 'Clean sheets', raw: (g) => avg(g, (x) => (x.ga === 0 ? 1 : 0)) },
 ]
 
@@ -70,10 +78,10 @@ export function playerCards(eloRows, gamesBy) {
   return new Map(eloRows.map((r) => {
     const g = gamesBy.get(r.id) || []
     if (!g.length) return [r.id, { ovr: null, tier: 'none', attrs: [] }]
-    const attrs = METRICS.map((m, i) => ({ key: m.key, label: m.label, value: clamp(72 + 12 * ((m.raw(g) - stats[i].mean) / stats[i].sd)) }))
-    attrs.push({ key: 'EXP', label: 'Experience', value: clamp(40 + g.length * 1.5) })
-    const ovr = clamp(72 + (r.elo - ELO_START) / 10)
-    return [r.id, { ovr, tier: ovr >= 80 ? 'gold' : ovr >= 70 ? 'silver' : 'bronze', attrs }]
+    const attrs = METRICS.map((m, i) => ({ key: m.key, label: m.label, value: clamp(CARD_AVG + CARD_SPREAD * ((m.raw(g) - stats[i].mean) / stats[i].sd)) }))
+    attrs.push({ key: 'EXP', label: 'Experience', value: clamp(EXP_BASE + g.length * EXP_PER_GAME) })
+    const ovr = clamp(CARD_AVG + (r.elo - ELO_START) / ELO_PER_OVR)
+    return [r.id, { ovr, tier: ovr >= TIERS.gold ? 'gold' : ovr >= TIERS.silver ? 'silver' : 'bronze', attrs }]
   }))
 }
 

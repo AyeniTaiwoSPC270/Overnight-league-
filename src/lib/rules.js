@@ -3,6 +3,7 @@
 // prediction scoring in supabase/schema.sql), so the cards cannot drift from the site.
 import { MAX_LEGS, MIN_STAKE, START_COINS } from './bets.js'
 import { COMPOSITE_GD_WEIGHT, MIN_GAMES_GOLDEN_GLOVE } from './stats.js'
+import { CARD_AVG, CARD_MAX, CARD_MIN, ELO_K, ELO_PER_OVR, ELO_START, EXP_BASE, EXP_PER_GAME, FORM_GAMES, TIERS, marginFactor } from './elo.js'
 
 export const POINTS = { win: 3, draw: 1, loss: 0 }
 export const PREDICTION_POINTS = { exact: 3, result: 1 }
@@ -77,6 +78,27 @@ export function ruleCards(n, { autoApprove = false } = {}) {
         { head: 'Fair play', body: `Scores run from 0 to 30, and you can log up to ${FRIENDLIES_PER_DAY} friendlies a day. The admin can fix or delete any friendly.` },
         { head: 'Their own table', body: 'Friendlies have their own table and head-to-head, for the players who have played one.' },
         { head: 'Never the league', body: 'A friendly never counts towards the league table, the odds, the awards or the recaps.' },
+      ],
+    },
+    {
+      id: 'cards', tab: 'Player cards', title: 'How player cards work', sub: 'What OVR, ATT, FRM and the rest mean',
+      items: [
+        { head: `OVR · ${TIERS.gold}+ gold, ${TIERS.silver}+ silver`, body: `Your overall comes from the power ranking. ${ELO_START} Elo is ${CARD_AVG}, and every ${ELO_PER_OVR} Elo above or below moves it 1. Under ${TIERS.silver} is bronze.` },
+        { head: `${CARD_AVG} = league average`, body: `The five ratings below compare you with everyone else, across every season. Above ${CARD_AVG} beats the average. They run from ${CARD_MIN} to ${CARD_MAX}.` },
+        { head: 'ATT · DEF', body: 'Attack: goals you score per game. Defence: goals you let in per game, so fewer is better.' },
+        { head: 'WIN · FRM', body: `Win rate: how many of your games you win. Form: points per game over your last ${FORM_GAMES} league games.` },
+        { head: 'CS · EXP', body: `Clean sheets: games where you let in nothing. Experience: ${EXP_BASE}, plus ${EXP_PER_GAME} for every league game you have played.` },
+        { head: 'Always live', body: 'Cards update after every result, and other players\' games can move yours. Friendlies never count.' },
+      ],
+    },
+    {
+      id: 'elo', tab: 'Power ranking', title: 'The power ranking', sub: 'All-time Elo, where OVR comes from',
+      items: [
+        { head: `Everyone starts at ${ELO_START}`, body: 'Your Elo carries on from season to season, so it shows who is strongest over time, not just this season.' },
+        { head: 'Points change hands', body: 'After every league game the winner takes points off the loser. A draw moves a few points towards the lower-rated player.' },
+        { head: 'Upsets pay', body: 'Beating someone rated above you earns more. Losing to someone rated below you costs more. Beating who you should earns little.' },
+        { head: 'Margin matters', body: `Up to ${ELO_K} points a game for a one-goal win. Win by 2 and it counts ${marginFactor(2)}x, by 3 it counts ${marginFactor(3)}x, and more beyond.` },
+        { head: 'Last slot', body: 'The arrows on the All-time page show how many points each player gained or lost in the latest slot.' },
       ],
     },
   ]

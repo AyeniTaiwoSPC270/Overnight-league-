@@ -29,7 +29,7 @@ function PowerRanking({ power }) {
           )
         })}</tbody>
       </table></div>
-      <p className="text-[12px] text-ink-muted px-3 py-2 border-t border-line">Everyone starts at 1500. Beating a higher-rated player, or winning by more, earns more. OVR on the player cards comes from this.</p>
+      <p className="text-[12px] text-ink-muted px-3 py-2 border-t border-line">Everyone starts at 1500. Beating a higher-rated player, or winning by more, earns more. OVR on the player cards comes from this. <Link to="/share?card=rules&rule=elo" className="text-brand-bright">How it works</Link></p>
     </Card>
   )
 }

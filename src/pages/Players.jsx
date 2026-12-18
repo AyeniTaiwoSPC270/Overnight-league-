@@ -58,7 +58,7 @@ function Profile({ id }) {
     <>
       <PageTitle title={p.name} sub={p.clubs.length ? p.clubs.join(' · ') : 'Clubs not set'} />
       <div className="flex flex-col sm:flex-row gap-4 sm:gap-6 mb-4">
-      {power && <PlayerCard name={p.name} clubs={p.clubs} card={power.cards.get(id)} row={power.rows.find((r) => r.id === id)} className="self-center sm:self-start" />}
+      {power && <div className="self-center sm:self-start flex flex-col items-center gap-2"><PlayerCard name={p.name} clubs={p.clubs} card={power.cards.get(id)} row={power.rows.find((r) => r.id === id)} /><Link to="/share?card=rules&rule=cards" className="text-[13px] text-brand-bright">What do these numbers mean?</Link></div>}
       <div className="flex-1 min-w-0">
       <p className="text-ink-muted italic mb-1">“{trashTalk(row, table.length)}”</p>
       <p className="mb-3 flex flex-wrap gap-x-4"><Link to={`/share?card=profile&player=${p.id}`} className="text-brand-bright">Make a share card</Link><Link to={`/share?card=pcard&player=${p.id}`} className="text-brand-bright">Share player card</Link><Link to="/all-time" className="text-brand-bright">Power ranking</Link></p>
