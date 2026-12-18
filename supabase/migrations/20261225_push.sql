@@ -188,3 +188,10 @@ end $$;
 --   select cron.schedule('push-deadlines', '0 * * * *', 'select push_deadline_sweep()');
 
 grant execute on function push_subscribe(uuid, text, text, text, text, text[]), push_unsubscribe(uuid, text, text), push_status(uuid, text, text) to anon, authenticated;
+
+-- Internal functions: only the database itself may call them (otherwise anyone could send pushes through _push).
+revoke execute on function _push(jsonb), push_deadline_sweep(), _push_slot(), _push_challenge(), _push_comment() from public, anon, authenticated;
+
+-- The edge function reads its settings and the device list with the service role, so that role needs explicit access.
+grant select on push_settings to service_role;
+grant select, delete on push_subscriptions to service_role;
