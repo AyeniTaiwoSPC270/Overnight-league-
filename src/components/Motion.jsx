@@ -113,8 +113,10 @@ export function useSiteMotion(key) {
       if (OWN.test(el.className?.baseVal ?? el.className ?? '')) return
       el.classList.add('mo-item'); el.style.setProperty('--i', Math.min(i, MAX_STAGGER))
     }
+    const tagged = new WeakSet()
     const tag = (card) => {
-      if (card.dataset.mo) return
+      if (tagged.has(card)) return // per effect run: a card tagged by a previous run's (now disconnected) observer must be re-observed
+      tagged.add(card)
       card.dataset.mo = '1'
       listOf(card).forEach(mark)
       io.observe(card)
