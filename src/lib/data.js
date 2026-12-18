@@ -4,13 +4,13 @@
 //
 // Snapshot shape used by every page:
 //   { season: {id,name}, players: [{id,name,entryId,clubs:[...]}],
-//     matches: [{id,no,slot,round,cycle,home,away,homeEntry,awayEntry,hg,ag,homeClub,awayClub,status,approvedAt}],
+//     matches: [{id,no,slot,round,cycle,home,away,homeEntry,awayEntry,hg,ag,homeClub,awayClub,status,approvedAt,forfeit}],
 //     submissions: [{id,matchId,hg,ag,homeClub,awayClub,by,createdAt}]   (pending only)
 //     slots: [{slot,startedAt}],
 //     predictions: [{id,matchId,playerId,hg,ag,points}]   (only those already visible: slot started or match final)
 //     titlePicks, odds: [{matchId,home,draw,away,line,over,under}] (published by the admin),
 //     slips: [{id,playerId,stake,totalOdds,placedAt,legs:[{matchId,market,pick,odds,line}]}] (fake-coin bets)
-//     seasons: [{id,name,status}], config: {predictOwnMatch} }
+//     seasons: [{id,name,status}], config: {predictOwnMatch,autoApprove} }
 // home/away are PLAYER ids. Every action throws Error(message) on failure.
 
 import { createClient } from '@supabase/supabase-js'
@@ -48,7 +48,7 @@ function makeSupabaseStore() {
         sb.from('entries').select('id,clubs,player:players(id,name)').eq('season_id', season.id).then(must),
         sb.from('matches').select('*').eq('season_id', season.id).order('match_no').then(must),
         sb.from('submissions').select('*, match:matches!inner(season_id)').eq('match.season_id', season.id).eq('status', 'pending').then(must),
-        sb.from('slots').select('slot_no,started_at').eq('season_id', season.id).order('slot_no').then(must),
+        sb.from('slots').select('*').eq('season_id', season.id).order('slot_no').then(must),
         sb.from('predictions').select('id,match_id,player_id,home_goals,away_goals,points,match:matches!inner(season_id)').eq('match.season_id', season.id).then(must),
         sb.from('app_config').select('key,value').then(must),
         sb.from('players').select('id,name').eq('is_admin', false).order('name').then(must),
@@ -68,17 +68,20 @@ function makeSupabaseStore() {
           home: byEntry.get(m.home_entry_id), away: byEntry.get(m.away_entry_id),
           homeEntry: m.home_entry_id, awayEntry: m.away_entry_id,
           hg: m.home_goals, ag: m.away_goals, homeClub: m.home_club, awayClub: m.away_club,
-          status: m.status, approvedAt: m.approved_at, stats: m.stats, imagePath: m.image_path,
+          status: m.status, approvedAt: m.approved_at, stats: m.stats, imagePath: m.image_path, forfeit: m.forfeit ?? null,
         })),
         submissions: subs.map((s) => ({ id: s.id, matchId: s.match_id, hg: s.home_goals, ag: s.away_goals, homeClub: s.home_club, awayClub: s.away_club, by: s.submitted_by, createdAt: s.created_at, stats: s.stats, imagePath: s.image_path })),
-        slots: slots.map((s) => ({ slot: s.slot_no, startedAt: s.started_at })),
+        slots: slots.map((s) => ({ slot: s.slot_no, startedAt: s.started_at, deadline: s.deadline ?? null })),
         predictions: preds.map((x) => ({ id: x.id, matchId: x.match_id, playerId: x.player_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
         titlePicks: picks.map((x) => ({ playerId: x.player_id, pickId: x.pick_id })),
         odds: oddsRows.map((o) => ({ matchId: o.match_id, home: Number(o.home), draw: Number(o.draw), away: Number(o.away), line: Number(o.line), over: Number(o.over), under: Number(o.under) })),
         slips: slipRows.map((x) => ({ id: x.id, playerId: x.player_id, stake: x.stake, totalOdds: Number(x.total_odds), placedAt: x.placed_at,
           legs: x.legs.map((l) => ({ matchId: l.match_id, market: l.market, pick: l.pick, odds: Number(l.odds), line: l.line == null ? null : Number(l.line) })) })),
         friendlies: friendlyRows.map((f) => ({ id: f.id, home: f.home_id, away: f.away_id, hg: f.home_goals, ag: f.away_goals, status: f.status, createdAt: f.created_at, stats: f.stats, imagePath: f.image_path })),
-        allPlayers: everyone, seasons, config: { predictOwnMatch: (cfg.find((c) => c.key === 'predict_own_match')?.value ?? 'true') === 'true' },
+        allPlayers: everyone, seasons, config: {
+          predictOwnMatch: (cfg.find((c) => c.key === 'predict_own_match')?.value ?? 'true') === 'true',
+          autoApprove: cfg.find((c) => c.key === 'auto_approve')?.value === 'true',
+        },
       }
     },
     // Every season's finished matches, for Seasons / All-time / Hall of fame. Player ids are global.
@@ -131,6 +134,11 @@ function makeSupabaseStore() {
     reject: (id, pin) => rpc('reject_submission', { p_sub: id, p_admin_pin: pin }),
     setResult: (matchId, pin, r) => rpc('admin_set_result', { p_match: matchId, p_admin_pin: pin, p_hg: r.hg, p_ag: r.ag, p_home_club: r.homeClub || null, p_away_club: r.awayClub || null }),
     clearResult: (matchId, pin) => rpc('clear_result', { p_match: matchId, p_admin_pin: pin }),
+    // loser = 'home' | 'away': the player who didn't show loses 0-3.
+    forfeit: (matchId, loser, pin) => rpc('admin_forfeit', { p_match: matchId, p_loser: loser, p_admin_pin: pin }),
+    // key = 'autoApprove' | 'predictOwnMatch'
+    setConfig: (key, on, pin) => rpc('admin_set_config', { p_key: CONFIG_KEYS[key], p_value: String(!!on), p_admin_pin: pin }),
+    setSlotDeadline: (seasonId, slot, deadline, pin) => rpc('set_slot_deadline', { p_season: seasonId, p_slot: slot, p_deadline: deadline, p_admin_pin: pin }),
     resetPin: (playerId, newPin, pin) => rpc('reset_pin', { p_player: playerId, p_new_pin: newPin, p_admin_pin: pin }),
     renamePlayer: (playerId, name, pin) => rpc('rename_player', { p_player: playerId, p_name: name, p_admin_pin: pin }),
     setClubs: (entryId, clubs, pin) => rpc('set_clubs', { p_entry: entryId, p_clubs: clubs, p_admin_pin: pin }),
@@ -188,7 +196,7 @@ function makeDemoStore() {
       season: { id: 'demo', name: 'Season 2', status: 'live' }, players, matches,
       submissions: [{ id: 's1', matchId: 'm25', hg: 2, ag: 1, homeClub: 'Club 1A', awayClub: 'Club 5B', by: 'p1', createdAt: new Date().toISOString() }],
       slots: Array.from({ length: 14 }, (_, i) => ({ slot: i + 1, startedAt: i < 6 ? new Date(2026, 11, i + 1).toISOString() : null })),
-      predictions: [], titlePicks: [], odds: [], slips: [], friendlies: [], myPicks: [], archive: [], extras: [], config: { predictOwnMatch: true },
+      predictions: [], titlePicks: [], odds: [], slips: [], friendlies: [], myPicks: [], archive: [], extras: [], config: { predictOwnMatch: true, autoApprove: false },
       seasons: [{ id: 'demo', name: 'Season 2', status: 'live' }],
     }
   }
@@ -355,19 +363,30 @@ function makeDemoStore() {
       if (m.status === 'final') throw new Error('This match already has an approved result. Ask the admin to correct it.')
       if (![m.home, m.away].includes(a.playerId)) throw new Error('You can only submit a score for a match you play in.')
       dropPending(m.id)
+      if (state.config.autoApprove) { finalize(m.id, a); m.stats = a.stats || null; save(); return { ok: true, final: true } }
       state.submissions.push({ id: `s${Date.now()}`, matchId: m.id, hg: a.hg, ag: a.ag, homeClub: a.homeClub || null, awayClub: a.awayClub || null, by: a.playerId, createdAt: new Date().toISOString() })
       save(); return { ok: true }
     },
     async approve(id, pin) { adminOk(pin); const s = state.submissions.find((x) => x.id === id); if (!s) throw new Error('No longer pending'); finalize(s.matchId, s); dropPending(s.matchId); save(); return { ok: true } },
     async editApprove(id, pin, r) { adminOk(pin); const s = state.submissions.find((x) => x.id === id); if (!s) throw new Error('No longer pending'); finalize(s.matchId, r); dropPending(s.matchId); save(); return { ok: true } },
     async reject(id, pin) { adminOk(pin); state.submissions = state.submissions.filter((x) => x.id !== id); save(); return { ok: true } },
-    async setResult(matchId, pin, r) { adminOk(pin); finalize(matchId, r); dropPending(matchId); save(); return { ok: true } },
-    async clearResult(matchId, pin) { adminOk(pin); Object.assign(match(matchId), { hg: null, ag: null, homeClub: null, awayClub: null, status: 'scheduled', approvedAt: null }); save(); return { ok: true } },
+    async setResult(matchId, pin, r) { adminOk(pin); finalize(matchId, r); match(matchId).forfeit = null; dropPending(matchId); save(); return { ok: true } },
+    async clearResult(matchId, pin) { adminOk(pin); Object.assign(match(matchId), { hg: null, ag: null, homeClub: null, awayClub: null, status: 'scheduled', approvedAt: null, forfeit: null }); for (const x of state.predictions.filter((q) => q.matchId === matchId)) x.points = null; save(); return { ok: true } },
+    async forfeit(matchId, loser, pin) {
+      adminOk(pin)
+      if (!['home', 'away'].includes(loser)) throw new Error('Pick who did not show.')
+      finalize(matchId, loser === 'home' ? { hg: 0, ag: 3 } : { hg: 3, ag: 0 })
+      Object.assign(match(matchId), { forfeit: loser, stats: null, imagePath: null }); dropPending(matchId); save(); return { ok: true }
+    },
+    async setConfig(key, on, pin) { adminOk(pin); if (!CONFIG_KEYS[key]) throw new Error('Unknown setting.'); state.config = { ...state.config, [key]: !!on }; save(); return { ok: true } },
+    async setSlotDeadline(_s, slot, deadline, pin) { adminOk(pin); const x = state.slots.find((s) => s.slot === slot); if (!x) throw new Error('Slot not found'); x.deadline = deadline; save(); return { ok: true } },
     async resetPin(_p, newPin, pin) { adminOk(pin); if (!/^\d{4,6}$/.test(newPin)) throw new Error('A PIN is 4 to 6 digits.'); return { ok: true } },
     async renamePlayer(id, name, pin) { adminOk(pin); if (!name.trim()) throw new Error('Name must be 1 to 30 characters.'); state.players.find((p) => p.id === id).name = name.trim(); save(); return { ok: true } },
     async setClubs(entryId, clubs, pin) { adminOk(pin); state.players.find((p) => p.entryId === entryId).clubs = [...new Set(clubs.map((c) => c.trim()).filter(Boolean))]; save(); return { ok: true } },
     async setSlotStarted(_s, slot, started, pin) { adminOk(pin); state.slots.find((s) => s.slot === slot).startedAt = started ? new Date().toISOString() : null; save(); return { ok: true } },
   }
 }
+
+const CONFIG_KEYS = { autoApprove: 'auto_approve', predictOwnMatch: 'predict_own_match' }
 
 export const store = isDemo ? makeDemoStore() : makeSupabaseStore()

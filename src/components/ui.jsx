@@ -152,6 +152,34 @@ export function Badge({ kind, children }) {
   return <span className={`display inline-block rounded-[2px] px-2 py-0.5 text-[12px] tracking-[0.08em] leading-4 ${cls}`}>{children}</span>
 }
 
+/** "Due in 2d 4h" for a slot deadline; "Deadline passed" once it's gone. Ticks every 30 seconds. */
+export function dueText(deadline, now = Date.now()) {
+  const ms = new Date(deadline).getTime() - now
+  if (ms <= 0) return 'Deadline passed'
+  const m = Math.floor(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60)
+  return `Due in ${d ? `${d}d ${h}h` : h ? `${h}h ${m % 60}m` : `${Math.max(1, m)}m`}`
+}
+export function Countdown({ deadline, className = '', tone: colour = true }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
+  if (!deadline) return null
+  const ms = new Date(deadline).getTime() - now
+  const tone = !colour ? '' : ms <= 0 ? '!text-live' : ms < 864e5 ? '!text-lime' : ''
+  return <time dateTime={deadline} title={new Date(deadline).toLocaleString()} className={`label !normal-case ${tone} ${className}`}>{dueText(deadline, now)}</time>
+}
+
+/** An on/off switch. */
+export function Switch({ on, onChange, label, disabled }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
+      className="shrink-0 inline-flex items-center justify-center min-w-11 min-h-11 disabled:opacity-50">
+      <span aria-hidden className={`relative block w-12 h-7 rounded-full border transition-colors duration-200 ${on ? 'bg-lime border-lime' : 'bg-raised border-line'}`}>
+        <span className={`absolute top-[3px] left-[3px] w-5 h-5 rounded-full transition-transform duration-300 ease-[cubic-bezier(0.2,0.9,0.3,1.2)] ${on ? 'translate-x-5 bg-bg' : 'bg-ink-muted'}`} />
+      </span>
+    </button>
+  )
+}
+
 export function Streak({ streak }) {
   if (!streak) return <span className="text-ink-muted">-</span>
   return <span>{streak.type} × {streak.count}</span>

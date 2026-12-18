@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
-import { Badge, Card, Empty, Loading, PageTitle, ScoreStrip, Notice } from '../components/ui.jsx'
+import { Badge, Card, Countdown, Empty, Loading, PageTitle, ScoreStrip, Notice } from '../components/ui.jsx'
 import LeagueTable from '../components/LeagueTable.jsx'
 import { MatchRow } from './Fixtures.jsx'
 import { awardRows } from '../lib/awardList.js'
@@ -130,6 +130,7 @@ export default function Home() {
   // Latest result = the most recently approved match.
   const latest = [...finals].sort((a, b) => (b.approvedAt || '').localeCompare(a.approvedAt || '') || b.no - a.no)[0]
   const nextSlot = data.matches.find((m) => m.status !== 'final')?.slot
+  const nextDeadline = nextSlot && data.slots.find((x) => x.slot === nextSlot)?.deadline
   const next = data.matches.filter((m) => m.slot === nextSlot)
   const lastFullSlot = Math.max(0, ...data.matches.filter((m) => finals.some((f) => f.slot === m.slot)).map((m) => m.slot))
   const pending = data.submissions
@@ -165,7 +166,7 @@ export default function Home() {
             </>) : <Empty>No results yet.</Empty>}
           </div>
         </Card>
-        <Card title={nextSlot ? `Next up · Slot ${nextSlot}` : 'Season complete'}>
+        <Card title={nextSlot ? `Next up · Slot ${nextSlot}` : 'Season complete'} right={nextDeadline ? <Countdown deadline={nextDeadline} tone={false} /> : null}>
           {next.length && nextSlot ? next.map((m, i) => <div key={m.id} className="mo-row" style={{ '--d': `${0.3 + i * 0.1}s` }}><MatchRow m={m} nameOf={nameOf} pending={pendingByMatch.has(m.id)} /></div>) : <Empty>All matches played.</Empty>}
         </Card>
 

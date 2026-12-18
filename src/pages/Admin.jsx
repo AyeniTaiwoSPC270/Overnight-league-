@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { oddsFromResults } from '../lib/odds.js'
 import GameStatsView from '../components/GameStatsView.jsx'
-import { AdminGate, Badge, Card, Empty, Field, Loading, Notice, PageTitle, btnDanger, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
+import { AdminGate, Badge, Card, Empty, Field, Loading, Notice, PageTitle, Switch, btnDanger, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
 const TABS = ['Approvals', 'Results', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons']
 
@@ -17,13 +17,33 @@ function useRun() {
 const Err = ({ err }) => <Notice msg={err ? { ok: false, text: err } : null} />
 const Done = ({ text, className = '' }) => <Notice msg={text ? { ok: true, text } : null} className={className} />
 
+// Auto mode: scores count the moment a player sends them. Off: they wait here for approval.
+function AutoMode() {
+  const { data, adminPin, actions } = useLeague()
+  const { err, busy, run } = useRun()
+  const on = data.config.autoApprove
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <p className="display text-[18px]">Auto mode {on ? 'on' : 'off'}</p>
+          <p className="text-[13px] text-ink-muted">{on ? 'Scores count on the table as soon as a player sends them. Fix a wrong one in the Results tab.' : 'Scores wait here until you approve them.'}</p>
+        </div>
+        <Switch on={on} label="Auto mode" disabled={busy} onChange={(v) => run(() => actions.setConfig('autoApprove', v, adminPin))} />
+      </div>
+      <Err err={err} />
+    </Card>
+  )
+}
+
 function Approvals() {
   const { data, nameOf, adminPin, actions } = useLeague()
   const { err, busy, run } = useRun()
   const [editing, setEditing] = useState(null) // { id, hg, ag }
-  if (!data.submissions.length) return <Card><Empty title="All clear">Nothing waiting for approval.</Empty></Card>
+  if (!data.submissions.length) return <div className="space-y-3"><AutoMode /><Card><Empty title="All clear">Nothing waiting for approval.</Empty></Card></div>
   return (
     <div className="space-y-3">
+      <AutoMode />
       <Err err={err} />
       {data.submissions.map((s) => {
         const m = data.matches.find((x) => x.id === s.matchId)
@@ -76,7 +96,19 @@ function Results() {
           <Field label="Home"><input className={inputCls} inputMode="numeric" value={hg} onChange={(e) => setHg(e.target.value.replace(/\D/g, ''))} /></Field>
           <Field label="Away"><input className={inputCls} inputMode="numeric" value={ag} onChange={(e) => setAg(e.target.value.replace(/\D/g, ''))} /></Field>
         </div>
-        <p className="text-[13px] text-ink-muted">Forfeit or no-show: enter 0–3 against the player who missed the slot. A freeze or disconnect: just don't approve the abandoned score and replay.</p>
+        <p className="text-[13px] text-ink-muted">A freeze or disconnect: don't approve the abandoned score, just replay.</p>
+        {m && (
+          <div className="border border-line rounded-[6px] p-3">
+            <p className="display text-[15px] mb-2">No-show? 3–0 forfeit {m.forfeit && <Badge kind="pending">Forfeit</Badge>}</p>
+            <div className="flex flex-wrap gap-2">
+              {['home', 'away'].map((side) => (
+                <button key={side} className={btnSecondary} aria-busy={busy} disabled={busy} onClick={() => run(async () => { await actions.forfeit(m.id, side, adminPin); setHg(side === 'home' ? 0 : 3); setAg(side === 'home' ? 3 : 0) })}>
+                  {nameOf(m[side])} didn't show
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <Err err={err} />
         <div className="flex gap-2">
           <button className={btnPrimary} aria-busy={busy} disabled={!m || hg === '' || ag === '' || busy} onClick={() => run(() => actions.setResult(m.id, adminPin, { hg: +hg, ag: +ag, homeClub: m.homeClub, awayClub: m.awayClub }))}>Save result</button>
@@ -145,18 +177,28 @@ function BetsAdmin() {
   )
 }
 
+// ISO time -> the value a datetime-local input wants, in the phone's own time zone.
+const toLocalInput = (iso) => { if (!iso) return ''; const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
+
 function Slots() {
   const { data, adminPin, actions } = useLeague()
   const { err, busy, run } = useRun()
   return (
     <Card title="Slots">
-      <p className="text-[13px] text-ink-muted mb-3">Marking a slot as started locks its predictions.</p>
+      <p className="text-[13px] text-ink-muted mb-3">Starting a slot locks its predictions and bets. A deadline shows a countdown on Home and Fixtures; games not played by then can be forfeited 3–0 in the Results tab.</p>
       <Err err={err} />
       <div className="grid gap-2 sm:grid-cols-2">
         {data.slots.map((s) => (
-          <div key={s.slot} className="flex items-center justify-between border border-line rounded-[6px] px-3 py-1">
-            <span className="display text-[18px]">Slot {s.slot} {s.startedAt && <Badge kind="approved">Started</Badge>}</span>
-            <button className={btnSecondary} aria-busy={busy} disabled={busy} onClick={() => run(() => actions.setSlotStarted(data.season.id, s.slot, !s.startedAt, adminPin))}>{s.startedAt ? 'Undo' : 'Start'}</button>
+          <div key={s.slot} className="border border-line rounded-[6px] px-3 py-2 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="display text-[18px]">Slot {s.slot} {s.startedAt && <Badge kind="approved">Started</Badge>}</span>
+              <button className={btnSecondary} aria-busy={busy} disabled={busy} onClick={() => run(() => actions.setSlotStarted(data.season.id, s.slot, !s.startedAt, adminPin))}>{s.startedAt ? 'Undo' : 'Start'}</button>
+            </div>
+            <label className="flex items-center gap-2 text-[13px] text-ink-muted">
+              Deadline
+              <input type="datetime-local" className={`${inputCls} !h-9 flex-1`} defaultValue={toLocalInput(s.deadline)} key={s.deadline || 'none'} disabled={busy}
+                onBlur={(e) => { const v = e.target.value ? new Date(e.target.value).toISOString() : null; if (v !== (s.deadline && new Date(s.deadline).toISOString())) run(() => actions.setSlotDeadline(data.season.id, s.slot, v, adminPin)) }} />
+            </label>
           </div>
         ))}
       </div>

@@ -37,13 +37,14 @@ export default function Submit() {
       // The picture is uploaded only now, at send time, and its read stats are dropped if the typed score no longer matches.
       const imagePath = shot?.blob ? await actions.uploadHighlight(shot.blob) : null
       const keep = shot?.stats && statsMatchScore(shot.stats, Number(hg), Number(ag))
-      await actions.submitScore({ matchId, playerId, pin, hg: Number(hg), ag: Number(ag), homeClub, awayClub, stats: keep ? shot.stats : null, imagePath: keep ? imagePath : null })
+      const res = await actions.submitScore({ matchId, playerId, pin, hg: Number(hg), ag: Number(ag), homeClub, awayClub, stats: keep ? shot.stats : null, imagePath: keep ? imagePath : null })
       celebrate()
-      setMsg({ ok: true, text: `Match ${match.no} sent. It shows as PENDING until the admin approves it.` })
+      setMsg({ ok: true, text: res?.final ? `Match ${match.no} saved. It counts on the table now.` : `Match ${match.no} sent. It shows as PENDING until the admin approves it.` })
       setHg(''); setAg(''); setPin(''); setShot(null); setShotKey((k) => k + 1)
     } catch (x) { setMsg({ ok: false, text: x.message }) } finally { setBusy(false) }
   }
   const scoreCls = `w-full h-16 text-[48px] ${scoreInputCls}`
+  const auto = data.config.autoApprove
   const valid = match && hg !== '' && ag !== '' && playerId && pin.length >= 4
 
   return (
@@ -108,8 +109,8 @@ export default function Submit() {
           onResult={(r) => { setShot(r); if (r.hg != null && r.ag != null) { setHg(String(r.hg)); setAg(String(r.ag)) } }} onClear={() => setShot(null)} />
 
         <Notice msg={msg} />
-        <button className={`${btnPrimary} w-full`} aria-busy={busy} disabled={!valid || busy}>{busy ? 'Sending…' : 'Send for approval'}</button>
-        <p className="text-ink-muted text-[13px]">Shows as PENDING until the admin approves it. It won't count on the table before then. Forgot your PIN? Ask the admin to reset it. <Link to="/fixtures" className="text-brand-bright">See fixtures</Link></p>
+        <button className={`${btnPrimary} w-full`} aria-busy={busy} disabled={!valid || busy}>{busy ? 'Sending…' : auto ? 'Save result' : 'Send for approval'}</button>
+        <p className="text-ink-muted text-[13px]">{auto ? 'Counts on the table as soon as you send it, so check the score first. A wrong score? Tell the admin.' : 'Shows as PENDING until the admin approves it. It won\'t count on the table before then.'} Forgot your PIN? Ask the admin to reset it. <Link to="/fixtures" className="text-brand-bright">See fixtures</Link></p>
       </form>
       )}
     </div>

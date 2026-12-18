@@ -12,15 +12,16 @@ export const FRIENDLIES_PER_DAY = 10 // friendly_submit in supabase/migrations/2
 export const LATE_MINUTE = 85 // 'late' goals in gameStats.js
 export const MIN_STAT_GAMES = 3 // games with a stat before a stat award is handed out (leaderFor in gameStats.js)
 
-/** [{ id, tab, title, sub, items: [{ head, body }] }]. `n` = number of players in the season, when known. */
-export function ruleCards(n) {
+/** [{ id, tab, title, sub, items: [{ head, body }] }]. `n` = number of players in the season, when known.
+ *  `autoApprove` = the admin's auto mode (scores count without approval). */
+export function ruleCards(n, { autoApprove = false } = {}) {
   const league = n ? `${n} players` : 'Every player'
   return [
     {
       id: 'league', tab: 'The league', title: 'How the league works', sub: 'Rules of the competition',
       items: [
         { head: 'Everyone plays everyone, twice', body: `${league}, one league. You meet every other player at home and away, in two cycles.` },
-        { head: 'Slots', body: 'Matches come in slots. In each slot every player plays exactly one game.' },
+        { head: 'Slots', body: 'Matches come in slots, one game each. Not played by the deadline? A no-show loses 3–0.' },
         { head: `${POINTS.win} · ${POINTS.draw} · ${POINTS.loss}`, body: `A win is ${POINTS.win} points, a draw is ${POINTS.draw}, a loss is ${POINTS.loss}.` },
         { head: 'Level on points?', body: 'Goal difference, then goals scored, then the head-to-head record between the players who are level.' },
         { head: 'The title', body: 'Top of the table when the last slot is done wins the league. It can be sealed early. Awards go out at the end of the season.' },
@@ -31,8 +32,10 @@ export function ruleCards(n) {
       items: [
         { head: '1 · Play your match', body: 'Play it in your slot. The Fixtures page shows who you face and when.' },
         { head: '2 · Submit the score', body: 'Open Submit score, pick the match and enter the result with your own PIN.' },
-        { head: '3 · The admin approves it', body: 'Nothing counts until the admin approves it. A new submission for the same match replaces the pending one.' },
-        { head: '4 · The table updates', body: 'Standings, awards and head-to-head are worked out from approved results only, so everything stays honest.' },
+        autoApprove
+          ? { head: '3 · It counts straight away', body: 'The score goes on the table the moment you send it, so check it first. A wrong score? The admin can fix it.' }
+          : { head: '3 · The admin approves it', body: 'Nothing counts until the admin approves it. A new submission for the same match replaces the pending one.' },
+        { head: '4 · The table updates', body: 'Standings, awards and head-to-head are worked out from confirmed results only, so everything stays honest.' },
         { head: 'Your PIN', body: `${PIN_TRIES} wrong tries locks your account for ${PIN_LOCK_MINUTES} minutes. Forgot it? Ask the admin to set a new one.` },
       ],
     },

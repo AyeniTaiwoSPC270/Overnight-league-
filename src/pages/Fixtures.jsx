@@ -1,5 +1,5 @@
 import { useLeague } from '../lib/League.jsx'
-import { Badge, Card, Loading, PageTitle } from '../components/ui.jsx'
+import { Badge, Card, Countdown, Loading, PageTitle } from '../components/ui.jsx'
 import { Link } from 'react-router-dom'
 import OddsChips from '../components/OddsChips.jsx'
 
@@ -15,7 +15,7 @@ export function MatchRow({ m, nameOf, pending, odds }) {
         {final ? `${m.hg} – ${m.ag}` : 'v'}
       </span>
       <span className="truncate font-semibold">{nameOf(m.away)}</span>
-      <span className="text-right flex flex-col items-end gap-1">{final ? <Badge kind="ft">FT</Badge> : pending ? <Badge kind="pending">Pending</Badge> : null}<Link to={`/match/${m.id}`} className="label !text-brand-bright" aria-label={`Stats for match ${m.no}`}>Stats</Link></span>
+      <span className="text-right flex flex-col items-end gap-1">{final ? <Badge kind="ft">{m.forfeit ? 'FF' : 'FT'}</Badge> : pending ? <Badge kind="pending">Pending</Badge> : null}<Link to={`/match/${m.id}`} className="label !text-brand-bright" aria-label={`Stats for match ${m.no}`}>Stats</Link></span>
     </div>
     <OddsChips m={m} o={odds} />
     </div>
@@ -32,8 +32,9 @@ export default function Fixtures() {
       <div className="grid gap-4 md:grid-cols-2">
         {slots.map((slot) => {
           const ms = data.matches.filter((m) => m.slot === slot)
+          const deadline = ms.some((m) => m.status !== 'final') && data.slots.find((x) => x.slot === slot)?.deadline
           return (
-            <Card key={slot} title={`Slot ${slot}`} right={`Round ${ms[0].round} · Cycle ${ms[0].cycle}`}>
+            <Card key={slot} title={`Slot ${slot}`} right={deadline ? <Countdown deadline={deadline} tone={false} /> : `Round ${ms[0].round} · Cycle ${ms[0].cycle}`}>
               {ms.map((m) => <MatchRow key={m.id} m={m} nameOf={nameOf} pending={pendingByMatch.has(m.id)} odds={oddsFor.get(m.id)} />)}
             </Card>
           )

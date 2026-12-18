@@ -65,7 +65,7 @@ export default function Share() {
       return f ? { season: 'Friendlies', label: 'Friendly · Full time', home: nameOf(f.home), away: nameOf(f.away), hg: f.hg, ag: f.ag } : null
     }
     if (kind === 'rules') {
-      const r = ruleCards(data.players.length).find((x) => x.id === ruleId) || ruleCards(data.players.length)[0]
+      const r = ruleCards(data.players.length, data.config).find((x) => x.id === ruleId) || ruleCards(data.players.length, data.config)[0]
       return { season, title: r.title, sub: r.sub, items: r.items }
     }
     if (kind === 'table') {
@@ -188,7 +188,7 @@ export default function Share() {
     try {
       await loadFonts()
       const spare = document.createElement('canvas'), files = []
-      for (const [i, r] of ruleCards(data.players.length).entries()) {
+      for (const [i, r] of ruleCards(data.players.length, data.config).entries()) {
         renderCard(spare, 'rules', { season: data.season.name, title: r.title, sub: r.sub, items: r.items }, 'story')
         const png = await new Promise((res) => spare.toBlob(res, 'image/png'))
         files.push({ name: `0${i + 1}-${r.id}.png`, data: new Uint8Array(await png.arrayBuffer()) })
@@ -280,10 +280,10 @@ export default function Share() {
               <div>
                 <Field label="Card">
                   <select className={inputCls} value={ruleId} onChange={(e) => setRuleId(e.target.value)}>
-                    {ruleCards(data.players.length).map((r) => <option key={r.id} value={r.id}>{r.tab}</option>)}
+                    {ruleCards(data.players.length, data.config).map((r) => <option key={r.id} value={r.id}>{r.tab}</option>)}
                   </select>
                 </Field>
-                <button className={`${btnSecondary} gap-2 mt-3`} onClick={downloadRules} disabled={!!zipping}><Download size={20} strokeWidth={1.75} /> Download all {ruleCards(data.players.length).length} as zip</button>
+                <button className={`${btnSecondary} gap-2 mt-3`} onClick={downloadRules} disabled={!!zipping}><Download size={20} strokeWidth={1.75} /> Download all {ruleCards(data.players.length, data.config).length} as zip</button>
               </div>
             )}
             {kind === 'award' && choices.length > 0 && (
