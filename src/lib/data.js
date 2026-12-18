@@ -151,6 +151,9 @@ function makeSupabaseStore() {
     challengeCancel: (a) => rpc('challenge_cancel', { p_id: a.id, p_player: a.playerId, p_pin: a.pin }),
     challengeComplete: (a) => rpc('challenge_complete', { p_id: a.id, p_player: a.playerId, p_pin: a.pin, p_my_goals: a.myGoals, p_their_goals: a.theirGoals }),
     adminDeleteChallenge: (id, pin) => rpc('admin_delete_challenge', { p_id: id, p_admin_pin: pin }),
+    pushSubscribe: (a) => rpc('push_subscribe', { p_player: a.playerId, p_pin: a.pin, p_endpoint: a.endpoint, p_p256dh: a.p256dh, p_auth: a.auth, p_kinds: a.kinds }),
+    pushUnsubscribe: (a) => rpc('push_unsubscribe', { p_player: a.playerId, p_pin: a.pin, p_endpoint: a.endpoint }),
+    pushStatus: (a) => rpc('push_status', { p_player: a.playerId, p_pin: a.pin, p_endpoint: a.endpoint }),
     adminAudit: async (pin) => (await rpc('admin_audit', { p_admin_pin: pin, p_limit: 300 })).rows,
     setCups: (cups, pin) => rpc('admin_set_cups', { p_cups: JSON.stringify(cups), p_admin_pin: pin }),
     setConfig: (key, on, pin) => rpc('admin_set_config', { p_key: CONFIG_KEYS[key], p_value: String(!!on), p_admin_pin: pin }),
@@ -448,6 +451,10 @@ function makeDemoStore() {
       Object.assign(match(matchId), { forfeit: loser, stats: null, imagePath: null }); dropPending(matchId); save(); return { ok: true }
     },
     // The demo keeps no log: it is a private sandbox in this browser. The live site records every change in the database.
+    // The demo has no push server: it just remembers the choice so the page can be tried.
+    async pushSubscribe(a) { if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN'); return { ok: true } },
+    async pushUnsubscribe(a) { if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN'); return { ok: true } },
+    async pushStatus(a) { if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN'); return { ok: true, on: false, kinds: [] } },
     async adminAudit(pin) { adminOk(pin); return [] },
     async setCups(cups, pin) { adminOk(pin); state.cups = structuredClone(cups); save(); return { ok: true } },
     async setConfig(key, on, pin) { adminOk(pin); if (!CONFIG_KEYS[key]) throw new Error('Unknown setting.'); state.config = { ...state.config, [key]: !!on }; save(); return { ok: true } },

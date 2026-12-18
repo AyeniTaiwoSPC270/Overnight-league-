@@ -88,6 +88,7 @@ export function LeagueProvider({ children }) {
       postComment: act(store.postComment), deleteComment: act(store.deleteComment), adminDeleteComment: act(store.adminDeleteComment),
       challengeCreate: act(store.challengeCreate), challengeRespond: act(store.challengeRespond), challengeCancel: act(store.challengeCancel),
       challengeComplete: act(store.challengeComplete), adminDeleteChallenge: act(store.adminDeleteChallenge),
+      pushSubscribe: act(store.pushSubscribe), pushUnsubscribe: act(store.pushUnsubscribe), pushStatus: store.pushStatus,
       adminAudit: store.adminAudit, myPredictions: store.myPredictions, adminPredictions: store.adminPredictions,
     },
   }), [data, error, derived, history, historyError, adminPin, refresh, act])

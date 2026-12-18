@@ -169,6 +169,15 @@ flow('events page: admin sets up a cup and it appears', async (b) => {
   await ctx.close()
 })
 
+flow('notifications: page loads, the options show and the button waits for a name and PIN', async (b) => {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 800 } }); const p = await ctx.newPage()
+  await p.goto(SITE + '/notifications'); await p.waitForTimeout(900)
+  const t = await p.locator('main').innerText()
+  assert.match(t, /Deadline reminders/); assert.match(t, /Challenges/)
+  assert.equal(await p.locator('button:has-text("Turn on notifications")').isDisabled(), true)
+  await ctx.close()
+})
+
 ;(async () => {
   if (!process.env.SITE) {
     server = spawn('npx', ['vite', '--port', PORT, '--strictPort'], { stdio: 'ignore', detached: true }) // its own process group, so stopping it also stops vite
