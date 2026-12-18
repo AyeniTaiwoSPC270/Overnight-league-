@@ -75,7 +75,7 @@ export function statAwards(games) {
   if (sad) out.push({ title: 'Cries late', id: sad.id, value: `${sad.lateAgainst} conceded after 85'` })
   for (const [key, title] of [['shots', 'Trigger happy'], ['tackles', 'Tackling machine'], ['dribbles', 'Dribble king'], ['passes', 'Passing master'], ['possession', 'Ball hog']]) {
     const l = leaderFor(board, key)
-    if (l) out.push({ title, id: l.id, value: `${l.avg[key].toFixed(key === 'possession' ? 0 : 1)}${key === 'possession' ? '%' : ''} ${STAT_LABELS[key].toLowerCase()} a game` })
+    if (l) out.push({ title, id: l.id, value: `${l.avg[key].toFixed(['possession', 'passes'].includes(key) ? 0 : 1)}${key === 'possession' ? '%' : ''} ${STAT_LABELS[key].toLowerCase()} a game` })
   }
   return out
 }

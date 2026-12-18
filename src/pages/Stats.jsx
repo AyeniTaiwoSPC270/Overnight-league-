@@ -55,7 +55,7 @@ export default function Stats() {
               <thead><tr className="text-left label"><th className="px-3 py-2">Player</th>{statKeys.map((k) => <th key={k} className="px-2 py-2 text-right">{STAT_LABELS[k]}</th>)}</tr></thead>
               <tbody>{board.map((r) => (
                 <tr key={r.id} className="border-t border-line"><td className="px-3 py-2 font-semibold">{nameOf(r.id)}</td>
-                  {statKeys.map((k) => <td key={k} className="px-2 py-2 text-right display">{r.avg[k] == null ? '–' : r.avg[k].toFixed(k === 'possession' ? 0 : 1)}</td>)}</tr>
+                  {statKeys.map((k) => <td key={k} className="px-2 py-2 text-right display">{r.avg[k] == null ? '–' : r.avg[k].toFixed(['possession', 'passes'].includes(k) ? 0 : 1)}</td>)}</tr>
               ))}</tbody>
             </table></div>
           </Card>
