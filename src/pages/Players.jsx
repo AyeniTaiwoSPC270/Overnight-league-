@@ -4,6 +4,7 @@ import { Badge, Card, FormPills, Loading, PageTitle, Streak } from '../component
 import { awardRows, f2 } from '../lib/awardList.js'
 import { computeBadges, trashTalk } from '../lib/fun.js'
 import PlayerStats from '../components/PlayerStats.jsx'
+import PlayerCard from '../components/PlayerCard.jsx'
 import { allGames, careerOf, formOf, goalTrends, playerGames, recordVsAll } from '../lib/matchStats.js'
 
 function Stat({ label, value }) {
@@ -44,7 +45,7 @@ function CareerCards({ history, id, name }) {
 }
 
 function Profile({ id }) {
-  const { data, table, ratings, awards, nameOf, history } = useLeague()
+  const { data, table, ratings, awards, nameOf, history, power } = useLeague()
   const name = (pid) => data.allPlayers?.find((x) => x.id === pid)?.name ?? nameOf(pid)
   const p = data.players.find((x) => x.id === id)
   const row = table.find((r) => r.id === id)
@@ -56,12 +57,17 @@ function Profile({ id }) {
   return (
     <>
       <PageTitle title={p.name} sub={p.clubs.length ? p.clubs.join(' · ') : 'Clubs not set'} />
+      <div className="flex flex-col sm:flex-row gap-4 sm:gap-6 mb-4">
+      {power && <PlayerCard name={p.name} clubs={p.clubs} card={power.cards.get(id)} row={power.rows.find((r) => r.id === id)} className="self-center sm:self-start" />}
+      <div className="flex-1 min-w-0">
       <p className="text-ink-muted italic mb-1">“{trashTalk(row, table.length)}”</p>
-      <p className="mb-3"><Link to={`/share?card=profile&player=${p.id}`} className="text-brand-bright">Make a share card</Link></p>
+      <p className="mb-3 flex flex-wrap gap-x-4"><Link to={`/share?card=profile&player=${p.id}`} className="text-brand-bright">Make a share card</Link><Link to={`/share?card=pcard&player=${p.id}`} className="text-brand-bright">Share player card</Link><Link to="/all-time" className="text-brand-bright">Power ranking</Link></p>
       {badges.length > 0 && <div className="flex flex-wrap gap-2 mb-4">{badges.map((b) => <span key={b.key} title={b.detail} className="label !text-ink bg-raised border border-line rounded-[6px] px-2.5 py-1">{b.label}<span className="text-lime ml-1.5 normal-case tracking-normal font-sans text-[12px]">{b.detail}</span></span>)}</div>}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
         <Stat label="Position" value={row.mp ? row.pos : '-'} /><Stat label="Points" value={row.pts} />
         <Stat label="PPG" value={row.ppg.toFixed(2)} /><Stat label="Win %" value={`${Math.round(row.winPct * 100)}%`} />
+      </div>
+      </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Form">
@@ -107,7 +113,7 @@ function Profile({ id }) {
 
 export default function Players() {
   const { id } = useParams()
-  const { data, table, error } = useLeague()
+  const { data, table, power, error } = useLeague()
   if (!data || !table) return <Loading error={error} />
   if (id) return <Profile id={id} />
   return (
@@ -116,7 +122,7 @@ export default function Players() {
       <div data-mo-list className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {table.map((r) => (
           <Link key={r.id} to={`/players/${r.id}`} className="block bg-surface border border-line rounded-[6px] p-4 hover:bg-raised">
-            <div className="flex justify-between"><p className="display text-[22px]">{r.name}</p><Badge kind="ft">#{r.pos}</Badge></div>
+            <div className="flex justify-between items-start gap-2"><p className="display text-[22px]">{r.name}</p><span className="flex items-center gap-1.5">{power?.cards.get(r.id)?.ovr != null && <span title="Overall (all-time Elo)" className="display text-[18px] leading-6 px-1.5 rounded-[3px] bg-lime text-bg">{power.cards.get(r.id).ovr}</span>}<Badge kind="ft">#{r.pos}</Badge></span></div>
             <p className="text-ink-muted text-[13px] mb-2">{data.players.find((p) => p.id === r.id).clubs.join(' · ') || 'Clubs not set'}</p>
             <FormPills form={r.form} />
             <p className="mt-2 text-[13px]">{r.pts} pts · {r.mp} played</p>

@@ -581,7 +581,47 @@ function drawRules(ctx, W, H, d) {
   }
 }
 
-const DRAWERS = { rules: drawRules, timeline: drawTimeline, matchstats: drawMatchStats, h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, friendly: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
+// ---------------------------------------------------------------- FIFA-style player card
+// d: { season, name, clubs, ovr, tier, attrs: [{key,label,value}], rank, of, elo, peak, games }
+const TIERS = { gold: ['#f6e27a', '#d4af37', '#8a6d1a', '#1a1405'], silver: ['#f1f4f8', '#b9c2cf', '#6c7787', '#0a0d13'], bronze: ['#f0b98a', '#c27c46', '#6e3f1c', '#1a0d04'], none: ['#2a3445', '#1b2330', '#121822', '#f3f6fa'] }
+function drawPlayerCard(ctx, W, H, d) {
+  const { top, bottom, tall } = frame(ctx, W, H, d.season)
+  const [c1, c2, c3, ink] = TIERS[d.tier] || TIERS.none
+  const ch = (bottom - top) - (tall ? 260 : 80), cw = Math.min(W - 240, ch * 0.7)
+  const x = (W - cw) / 2, y = top + (tall ? 90 : 40)
+  // Card body: a shield with clipped top corners, a metallic gradient and a thin inner frame.
+  const cut = cw * 0.14
+  const shape = (ix) => {
+    ctx.beginPath()
+    ctx.moveTo(x + ix + cut, y + ix); ctx.lineTo(x + cw - ix - cut, y + ix); ctx.lineTo(x + cw - ix, y + ix + cut)
+    ctx.lineTo(x + cw - ix, y + ch - ix - cut * 1.4); ctx.quadraticCurveTo(x + cw / 2, y + ch - ix + cut * 0.2, x + ix, y + ch - ix - cut * 1.4)
+    ctx.lineTo(x + ix, y + ix + cut); ctx.closePath()
+  }
+  const g = ctx.createLinearGradient(x, y, x + cw, y + ch); g.addColorStop(0, c1); g.addColorStop(0.5, c2); g.addColorStop(1, c3)
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 24; shape(0); ctx.fillStyle = g; ctx.fill(); ctx.restore()
+  shape(16); ctx.strokeStyle = ink; ctx.globalAlpha = 0.35; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1
+  const px = x + cw * 0.12
+  text(ctx, d.ovr == null ? '–' : String(d.ovr), px, y + ch * 0.17, { font: disp(800)(Math.round(cw * 0.26)), color: ink, baseline: 'middle' })
+  text(ctx, (d.tier === 'none' ? 'UNRATED' : d.tier.toUpperCase()), px + 6, y + ch * 0.29, { font: disp(700)(Math.round(cw * 0.055)), color: ink, baseline: 'middle', spacing: 4 })
+  text(ctx, `#${d.rank} OF ${d.of}`, x + cw * 0.88, y + ch * 0.14, { font: disp(800)(Math.round(cw * 0.075)), color: ink, align: 'right', baseline: 'middle', spacing: 2 })
+  text(ctx, `ELO ${d.elo}`, x + cw * 0.88, y + ch * 0.22, { font: disp(700)(Math.round(cw * 0.055)), color: ink, align: 'right', baseline: 'middle', spacing: 2 })
+  const nm = d.name.toUpperCase()
+  text(ctx, nm, x + cw / 2, y + ch * 0.44, { font: disp(800)(fit(ctx, nm, disp(800), Math.round(cw * 0.15), cw * 0.8)), color: ink, align: 'center', baseline: 'middle', spacing: 2 })
+  if (d.clubs) text(ctx, d.clubs.toUpperCase(), x + cw / 2, y + ch * 0.52, { font: body(600)(fit(ctx, d.clubs.toUpperCase(), body(600), Math.round(cw * 0.045), cw * 0.76, 16)), color: ink, align: 'center', baseline: 'middle' })
+  ctx.fillStyle = ink; ctx.globalAlpha = 0.3; ctx.fillRect(x + cw * 0.12, y + ch * 0.575, cw * 0.76, 3); ctx.globalAlpha = 1
+  const rowH = ch * 0.085, colW = cw * 0.38
+  d.attrs.forEach((a, i) => {
+    const ax = x + cw * 0.12 + (i % 2) * (colW + cw * 0.0), ay = y + ch * 0.64 + Math.floor(i / 2) * rowH
+    text(ctx, String(a.value), ax, ay, { font: disp(800)(Math.round(rowH * 0.78)), color: ink, baseline: 'middle' })
+    text(ctx, a.key, ax + rowH * 1.15, ay + 2, { font: disp(700)(Math.round(rowH * 0.5)), color: ink, baseline: 'middle', spacing: 3 })
+  })
+  if (tall) {
+    const ly = y + ch + 90
+    label(ctx, `Peak ${d.peak} · ${d.games} league games · all seasons`, W / 2, ly, 'center', 32)
+  }
+}
+
+const DRAWERS = { pcard: drawPlayerCard, rules: drawRules, timeline: drawTimeline, matchstats: drawMatchStats, h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, friendly: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
 
 /** Draw a card onto `canvas`. kind: result | table | preview | award | slide. */
 export function renderCard(canvas, kind, data, format = 'square') {

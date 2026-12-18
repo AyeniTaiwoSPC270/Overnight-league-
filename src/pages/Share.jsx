@@ -12,10 +12,10 @@ import { ruleCards } from '../lib/rules.js'
 import { makeZip } from '../lib/zip.js'
 import { Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls, Notice } from '../components/ui.jsx'
 
-const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know'], ['friendly', 'Friendly'], ['timeline', 'Goal timeline'], ['matchstats', 'Match stats'], ['rules', 'How it works']]
+const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['pcard', 'Player card'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know'], ['friendly', 'Friendly'], ['timeline', 'Goal timeline'], ['matchstats', 'Match stats'], ['rules', 'How it works']]
 
 export default function Share() {
-  const { data, table, finals, awards, ratings, titleRace, nameOf, history, error } = useLeague()
+  const { data, table, finals, awards, ratings, titleRace, nameOf, history, power, error } = useLeague()
   const [params, setParams] = useSearchParams()
   const [kind, setKind] = useState(params.get('card') || 'result')
   const [format, setFormat] = useState('square')
@@ -85,6 +85,14 @@ export default function Share() {
       if (!s || !ms.length) return null
       return { season, title: `Slot ${s} results`, sub: `${ms.filter((m) => m.status === 'final').length} of ${ms.length} played`, matches: ms.map((m) => ({ no: m.no, home: nameOf(m.home), away: nameOf(m.away), hg: m.status === 'final' ? m.hg : null, ag: m.ag })) }
     }
+    if (kind === 'pcard') {
+      if (!power) return null
+      const row = power.rows.find((r) => r.id === playerId) || power.rows.find((r) => data.players.some((p) => p.id === r.id)) || power.rows[0]
+      if (!row) return null
+      const c = power.cards.get(row.id)
+      const clubs = data.players.find((x) => x.id === row.id)?.clubs || []
+      return { season, name: row.name, clubs: clubs.join(' · '), ovr: c.ovr, tier: c.tier, attrs: c.attrs, rank: row.rank, of: power.rows.length, elo: row.elo, peak: row.peak, games: row.games }
+    }
     if (kind === 'profile') {
       const row = table.find((r) => r.id === playerId) || table[0]
       const p = data.players.find((x) => x.id === row.id)
@@ -127,7 +135,7 @@ export default function Share() {
     }
     const a = choices.find((c) => c.id === awardId) || choices[0]
     return a ? { season, kicker: a.kicker, title: a.title, name: a.name, detail: a.detail, what: a.what } : null
-  }, [data, table, finals, latest, kind, ruleId, matchId, slot, nextSlot, awardId, playerId, choices, ratings, titleRace, nameOf, history, pa, pb, factId, facts, confirmedFriendlies, friendlyId, withHighlights]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, table, finals, latest, kind, ruleId, matchId, slot, nextSlot, awardId, playerId, choices, ratings, titleRace, power, nameOf, history, pa, pb, factId, facts, confirmedFriendlies, friendlyId, withHighlights]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!card || !canvasRef.current) { setBlob(null); return }
@@ -236,7 +244,7 @@ export default function Share() {
                 </select>
               </Field>
             )}
-            {kind === 'profile' && (
+            {(kind === 'profile' || kind === 'pcard') && (
               <Field label="Player">
                 <select className={inputCls} value={playerId || table[0]?.id || ''} onChange={(e) => setPlayerId(e.target.value)}>
                   {data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

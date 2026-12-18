@@ -1,4 +1,5 @@
 // One place that loads the season, keeps it fresh and derives the numbers every page needs.
+import { computeElo, gamesOf, playerCards } from './elo.js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { store, isDemo } from './data.js'
 import { computeOdds, pastMatches } from './odds.js'
@@ -56,6 +57,11 @@ export function LeagueProvider({ children }) {
       betBoard: betBoard(players, data.slips || [], new Map(data.matches.map((m) => [m.id, m]))),
       nameOf: (id) => players.find((p) => p.id === id)?.name ?? '?',
       pendingByMatch: new Map(data.submissions.map((s) => [s.matchId, s])),
+      // All-time power ranking (Elo) and the FIFA-style card of every player, across every season.
+      power: history ? (() => {
+        const rows = computeElo(history)
+        return { rows, cards: playerCards(rows, new Map(rows.map((r) => [r.id, gamesOf(history, r.id)]))) }
+      })() : null,
     }
   }, [data, history])
 
