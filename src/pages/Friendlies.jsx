@@ -1,13 +1,13 @@
-// Friendlies: casual games any two league players can log whenever they like. One player enters the score,
-// and it counts straight away. They have their own table and head-to-head and never touch the league.
+// Friendlies: casual games any two league players can log (from the Submit a score page) whenever they like.
+// One player enters the score and it counts straight away. They have their own table and head-to-head and never touch the league.
 import { useMemo, useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
 import { friendlyGames, friendlyPlayers } from '../lib/friendlies.js'
 import { computeTable } from '../lib/stats.js'
+import { Link } from 'react-router-dom'
 import { Card, Loading, inputCls } from '../components/ui.jsx'
 import LeagueTable from '../components/LeagueTable.jsx'
 import Matchup from '../components/Matchup.jsx'
-import FriendlyForm from '../components/FriendlyForm.jsx'
 import FriendlyList from '../components/FriendlyList.jsx'
 
 export default function Friendlies() {
@@ -29,9 +29,7 @@ export default function Friendlies() {
       <div>
         <h1 className="display text-[40px] leading-none">Friendlies</h1>
         <p className="text-ink-muted mt-1">Play each other any time. One of you logs the score and it counts straight away. Friendlies never count towards the league, odds or awards.</p>
-      </div>
-      <div className="max-w-xl">
-        <FriendlyForm />
+        <p className="mt-3"><Link to="/submit?type=friendly" className="display inline-flex items-center h-11 px-4 rounded-[6px] bg-brand text-ink tracking-[0.08em]">Log a friendly</Link></p>
       </div>
       <Card title="Friendly table" pad={false}>
         {table.length === 0 || table[0].mp === 0 ? <p className="p-4 text-ink-muted">No confirmed friendlies yet.</p> : <LeagueTable rows={table} full />}
