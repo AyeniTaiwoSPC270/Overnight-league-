@@ -120,6 +120,8 @@ flow('admin: export downloads a spreadsheet and the log tab opens', async (b) =>
   await p.click('button:has-text("Export")'); await p.waitForTimeout(600)
   const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('button:has-text("Download CSV")').first().click()])
   assert.match(dl.suggestedFilename(), /^overnight-results-.*\.csv$/)
+  await p.click('button:has-text("Awards night")'); await p.waitForTimeout(500)
+  assert.match(await p.locator('main').innerText(), /awards night/i)
   await p.click('button:has-text("Log")'); await p.waitForTimeout(500)
   assert.match(await p.locator('main').innerText(), /activity log/i)
   await ctx.close()

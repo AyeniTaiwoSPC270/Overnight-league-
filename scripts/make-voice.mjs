@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { completeSlots, computeProgress, computeRecap, leagueSlides, recapSlides, slotSlides } from '../src/lib/fun.js'
+import { ceremonySlides, completeSlots, computeProgress, computeRecap, leagueSlides, recapSlides, slotSlides } from '../src/lib/fun.js'
 import { clipSeconds, hashLine } from '../src/lib/voice.js'
 
 const SUPABASE = process.env.VITE_SUPABASE_URL || 'https://fmssuretmkbmsxllkooa.supabase.co'
@@ -62,7 +62,7 @@ for (const { season, players, all: everything, predictions } of await history())
   const all = completeSlots(everything).flatMap((slot) => slotSlides(players, matches, slot, season.name, predictions))
   if (season.status === 'finished') {
     const progress = computeProgress(players, matches)
-    all.push(...leagueSlides(players, matches, season.name, progress), ...computeRecap(players, matches, predictions).flatMap((rec) => recapSlides(rec, season.name, progress)))
+    all.push(...leagueSlides(players, matches, season.name, progress), ...computeRecap(players, matches, predictions).flatMap((rec) => recapSlides(rec, season.name, progress)), ...ceremonySlides(players, matches, season.name))
   }
   for (const s of all) if (s.say) lines.set(hashLine(s.say), { text: s.say, tone: s.tone })
 }

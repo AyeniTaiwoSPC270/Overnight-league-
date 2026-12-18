@@ -1,6 +1,7 @@
 // The "fun" layer: badges, trash-talk lines, rivalry and the season recap.
 // Pure functions over the same inputs as stats.js, so nothing here is stored.
 import { buildLogs, computeAwards, computeH2H, computeTable } from './stats.js'
+import { awardRows } from './awardList.js'
 
 const sum = (xs) => xs.reduce((a, b) => a + b, 0)
 
@@ -335,6 +336,37 @@ export function slotSlides(players, matches, slot, seasonName, predictions = [])
   const seer = [...pts.entries()].sort((a, b) => b[1] - a[1])[0]
   if (seer && seer[1] > 0 && name.get(seer[0])) add('seer', 'dark', 'Best predictor', name.get(seer[0]), `${seer[1]} prediction points this slot`, { say: `${name.get(seer[0])} called it best, with ${pl(seer[1], 'point')}.` })
   add('outro', 'blue', "That's the slot", `Slot ${slot} done`, 'Share it with the group', { say: `That's slot ${slot}. On to the next one.` })
+  return s
+}
+
+/**
+ * Awards night: the awards of one finished season, one at a time. Each award gets an envelope slide
+ * ("And the winner is...") and then the reveal, building from the banter awards up to the champion.
+ * Only awards that have a winner appear. Lines in `say` are spoken if they have been recorded.
+ */
+export function ceremonySlides(players, matches, seasonName) {
+  const table = computeTable(players, matches)
+  const rows = awardRows(computeAwards(players, matches)).filter((r) => r.name)
+  const order = ['Wooden Spoon', 'Bottle Job', 'Giant Killer', 'Clean Sheet King', 'Biggest Bully', 'Biggest Blowout', 'Most Improved', 'Golden Glove', 'Golden Boot', 'Best Average Rating', 'Player of the Tournament']
+  const ranked = [...rows].sort((a, b) => order.indexOf(a.title) - order.indexOf(b.title))
+  const s = []
+  const add = (key, tone, kicker, big, sub, more = {}) => s.push({ key, tone, kicker, big, sub, ...more })
+  add('intro', 'blue', seasonName, 'Awards night', `${ranked.length} awards and a champion`, { say: `Welcome to the ${seasonName} awards night.` })
+  ranked.forEach((r, i) => {
+    const tone = ['dark', 'blue', 'red', 'lime'][i % 4]
+    add(`env-${i}`, 'dark', r.group === 'Banter' ? 'Banter award' : 'Award', r.title, r.what, { say: `Next up, ${r.title}. ${r.what}.`, ms: 5000 })
+    add(`win-${i}`, tone === 'lime' ? 'lime' : 'blue', r.title, r.name, r.detail ?? '', {
+      confetti: true, say: `The winner is ${r.name}.`,
+      card: { kind: 'award', data: { season: seasonName, kicker: r.group === 'Banter' ? 'BANTER AWARD' : 'AWARD', title: r.title, name: r.name, detail: r.detail ?? '', what: r.what } },
+    })
+  })
+  const champ = table[0]
+  if (champ?.mp) {
+    add('env-champ', 'dark', 'The big one', 'The champion', `${seasonName}`, { say: 'And now, the one everyone has been waiting for. The champion.', ms: 6000 })
+    const gap = champ.pts - (table[1]?.pts ?? 0)
+    add('champion', 'lime', 'Champions', champ.name, `${champ.pts} points · ${champ.w}-${champ.d}-${champ.l}${gap > 0 ? ` · ${gap} clear` : ''}`, { confetti: true, say: `${champ.name}. Champion of ${seasonName}.` })
+  }
+  add('outro', 'blue', "That's a wrap", 'Well played', `Thanks for ${seasonName}`, { say: "That's the awards. See you next season." })
   return s
 }
 

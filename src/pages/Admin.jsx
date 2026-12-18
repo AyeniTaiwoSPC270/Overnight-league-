@@ -5,11 +5,13 @@ import { oddsFromResults } from '../lib/odds.js'
 import { reminderMessages, waLink } from '../lib/reminders.js'
 import { FORMATS, ROUND_NAMES, clearTie, cupChampion, cupTies, newCup, placeholder, scoreTie } from '../lib/cup.js'
 import { playerRows, resultsRows, tableRows, toCsv } from '../lib/exportCsv.js'
+import { ceremonySlides } from '../lib/fun.js'
+import Recap from '../components/Recap.jsx'
 import CupView from '../components/CupView.jsx'
 import GameStatsView from '../components/GameStatsView.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, Notice, PageTitle, Switch, btnDanger, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const TABS = ['Approvals', 'Reminders', 'Results', 'Cup', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons', 'Export', 'Log']
+const TABS = ['Approvals', 'Reminders', 'Results', 'Cup', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons', 'Awards night', 'Export', 'Log']
 
 // Runs an admin action and shows its error (wrong PIN, lockout...) instead of failing silently.
 function useRun() {
@@ -675,6 +677,33 @@ function AuditLog() {
   )
 }
 
+// Awards night: the admin starts it on their own screen (cast it or hold the phone up) so nobody sees a winner early.
+function AwardsNight() {
+  const { history } = useLeague()
+  const [pick, setPick] = useState('')
+  const [open, setOpen] = useState(null)
+  if (!history) return <Card><p className="text-ink-muted">Loading…</p></Card>
+  const seasons = [...history].reverse().filter((h) => h.matches.length > 0)
+  const chosen = seasons.find((h) => h.season.id === pick) || seasons[0]
+  if (!chosen) return <Card><Empty title="No season to celebrate yet">Play some games first. Awards night needs results.</Empty></Card>
+  const slides = ceremonySlides(chosen.players, chosen.matches, chosen.season.name)
+  return (
+    <Card title="Awards night">
+      <div className="space-y-4 max-w-xl">
+        <p>Each award appears as an envelope first, then the winner is revealed, building up to the champion. Start it on this screen so the winners stay a surprise. Tap or use the arrow keys to move on.</p>
+        <Field label="Season">
+          <select className={inputCls} value={chosen.season.id} onChange={(e) => setPick(e.target.value)}>
+            {seasons.map((h) => <option key={h.season.id} value={h.season.id}>{h.season.name}{h.season.status === 'finished' ? '' : ' (not finished)'}</option>)}
+          </select>
+        </Field>
+        <p className="text-ink-muted text-[13px]">{slides.length} slides. Spoken lines play once they have been recorded (<code>npm run voice</code>); until then it is silent but still has the music.</p>
+        <button className={btnPrimary} onClick={() => setOpen(slides)}>Start awards night</button>
+      </div>
+      {open && <Recap slides={open} title="Awards night" seasonName={chosen.season.name} onClose={() => setOpen(null)} />}
+    </Card>
+  )
+}
+
 export default function Admin() {
   const { data, error } = useLeague()
   const [tab, setTab] = useState('Approvals')
@@ -697,6 +726,7 @@ export default function Admin() {
         {tab === 'Predictions' && <PredictionsAdmin />}
         {tab === 'Fixtures' && <FixturesAdmin />}
         {tab === 'Seasons' && <SeasonsAdmin />}
+        {tab === 'Awards night' && <AwardsNight />}
         {tab === 'Export' && <ExportAdmin />}
         {tab === 'Log' && <AuditLog />}
       </AdminGate>

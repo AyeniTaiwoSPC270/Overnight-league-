@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeRecap, computeRivalry, computeBadges, trashTalk, leagueSlides, recapSlides, leagueWrapped, playerWrapped, computeProgress, slotSlides, completeSlots } from './fun.js'
+import { computeRecap, computeRivalry, computeBadges, trashTalk, leagueSlides, recapSlides, leagueWrapped, playerWrapped, computeProgress, ceremonySlides, slotSlides, completeSlots } from './fun.js'
 import { buildLogs, computeTable } from './stats.js'
 
 const P = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }]
@@ -132,5 +132,27 @@ describe('slot recap', () => {
   })
   it('lists complete slots only', () => {
     expect(completeSlots([{ slot: 1, status: 'final' }, { slot: 2, status: 'final' }, { slot: 2, status: 'scheduled' }])).toEqual([1])
+  })
+})
+
+describe('awards night', () => {
+  const s = ceremonySlides(P, M, 'Season 9')
+  it('opens, then shows each award as an envelope followed by its reveal, and ends with the champion', () => {
+    expect(s[0].key).toBe('intro')
+    const envs = s.filter((x) => x.key.startsWith('env-') && x.key !== 'env-champ'), wins = s.filter((x) => x.key.startsWith('win-'))
+    expect(envs.length).toBe(wins.length); expect(wins.length).toBeGreaterThan(3)
+    expect(s.findIndex((x) => x.key === 'env-0')).toBe(s.findIndex((x) => x.key === 'win-0') - 1)
+    const keys = s.map((x) => x.key)
+    expect(keys.slice(-3)).toEqual(['env-champ', 'champion', 'outro'])
+    expect(s.find((x) => x.key === 'champion').big).toBe('A')
+  })
+  it('only the reveal slides celebrate and carry a shareable card; every slide has a spoken line', () => {
+    for (const x of s.filter((y) => y.key.startsWith('env-'))) expect(x.confetti).toBeFalsy()
+    for (const x of s.filter((y) => y.key.startsWith('win-'))) { expect(x.confetti).toBe(true); expect(x.card.kind).toBe('award') }
+    expect(s.every((x) => x.say)).toBe(true)
+  })
+  it('skips awards nobody won and the champion when nothing was played', () => {
+    const empty = ceremonySlides(P, [], 'Season 9')
+    expect(empty.map((x) => x.key)).toEqual(['intro', 'outro'])
   })
 })
