@@ -82,6 +82,7 @@ function makeSupabaseStore() {
           predictOwnMatch: (cfg.find((c) => c.key === 'predict_own_match')?.value ?? 'true') === 'true',
           autoApprove: cfg.find((c) => c.key === 'auto_approve')?.value === 'true',
         },
+        cups: parseCups(cfg.find((c) => c.key === 'cups')?.value),
       }
     },
     // Every season's finished matches, for Seasons / All-time / Hall of fame. Player ids are global.
@@ -137,6 +138,7 @@ function makeSupabaseStore() {
     // loser = 'home' | 'away': the player who didn't show loses 0-3.
     forfeit: (matchId, loser, pin) => rpc('admin_forfeit', { p_match: matchId, p_loser: loser, p_admin_pin: pin }),
     // key = 'autoApprove' | 'predictOwnMatch'
+    setCups: (cups, pin) => rpc('admin_set_cups', { p_cups: JSON.stringify(cups), p_admin_pin: pin }),
     setConfig: (key, on, pin) => rpc('admin_set_config', { p_key: CONFIG_KEYS[key], p_value: String(!!on), p_admin_pin: pin }),
     setSlotDeadline: (seasonId, slot, deadline, pin) => rpc('set_slot_deadline', { p_season: seasonId, p_slot: slot, p_deadline: deadline, p_admin_pin: pin }),
     resetPin: (playerId, newPin, pin) => rpc('reset_pin', { p_player: playerId, p_new_pin: newPin, p_admin_pin: pin }),
@@ -196,7 +198,7 @@ function makeDemoStore() {
       season: { id: 'demo', name: 'Season 2', status: 'live' }, players, matches,
       submissions: [{ id: 's1', matchId: 'm25', hg: 2, ag: 1, homeClub: 'Club 1A', awayClub: 'Club 5B', by: 'p1', createdAt: new Date().toISOString() }],
       slots: Array.from({ length: 14 }, (_, i) => ({ slot: i + 1, startedAt: i < 6 ? new Date(2026, 11, i + 1).toISOString() : null })),
-      predictions: [], titlePicks: [], odds: [], slips: [], friendlies: [], myPicks: [], archive: [], extras: [], config: { predictOwnMatch: true, autoApprove: false },
+      predictions: [], titlePicks: [], odds: [], slips: [], friendlies: [], myPicks: [], archive: [], extras: [], cups: [], config: { predictOwnMatch: true, autoApprove: false },
       seasons: [{ id: 'demo', name: 'Season 2', status: 'live' }],
     }
   }
@@ -223,6 +225,7 @@ function makeDemoStore() {
       snap.seasons = [...state.archive.map((a) => a.season), state.season]
       const seen = new Map([...state.archive.flatMap((a) => a.players), ...state.players, ...(state.extras || [])].map((p) => [p.id, { id: p.id, name: p.name }]))
       snap.allPlayers = [...seen.values()]
+      snap.cups = state.cups || []
       return snap
     },
     async loadHistory() {
@@ -378,6 +381,7 @@ function makeDemoStore() {
       finalize(matchId, loser === 'home' ? { hg: 0, ag: 3 } : { hg: 3, ag: 0 })
       Object.assign(match(matchId), { forfeit: loser, stats: null, imagePath: null }); dropPending(matchId); save(); return { ok: true }
     },
+    async setCups(cups, pin) { adminOk(pin); state.cups = structuredClone(cups); save(); return { ok: true } },
     async setConfig(key, on, pin) { adminOk(pin); if (!CONFIG_KEYS[key]) throw new Error('Unknown setting.'); state.config = { ...state.config, [key]: !!on }; save(); return { ok: true } },
     async setSlotDeadline(_s, slot, deadline, pin) { adminOk(pin); const x = state.slots.find((s) => s.slot === slot); if (!x) throw new Error('Slot not found'); x.deadline = deadline; save(); return { ok: true } },
     async resetPin(_p, newPin, pin) { adminOk(pin); if (!/^\d{4,6}$/.test(newPin)) throw new Error('A PIN is 4 to 6 digits.'); return { ok: true } },
@@ -385,6 +389,11 @@ function makeDemoStore() {
     async setClubs(entryId, clubs, pin) { adminOk(pin); state.players.find((p) => p.entryId === entryId).clubs = [...new Set(clubs.map((c) => c.trim()).filter(Boolean))]; save(); return { ok: true } },
     async setSlotStarted(_s, slot, started, pin) { adminOk(pin); state.slots.find((s) => s.slot === slot).startedAt = started ? new Date().toISOString() : null; save(); return { ok: true } },
   }
+}
+
+// The cups live in one config row as JSON. A broken value must never take the site down, so anything odd reads as no cups.
+function parseCups(text) {
+  try { const v = JSON.parse(text || '[]'); return Array.isArray(v) ? v : [] } catch { return [] }
 }
 
 const CONFIG_KEYS = { autoApprove: 'auto_approve', predictOwnMatch: 'predict_own_match' }

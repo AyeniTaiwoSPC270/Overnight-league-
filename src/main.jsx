@@ -11,6 +11,7 @@ import Match from './pages/Match.jsx'
 import Submit from './pages/Submit.jsx'
 import Players from './pages/Players.jsx'
 import H2H from './pages/H2H.jsx'
+import Events from './pages/Events.jsx'
 import Awards from './pages/Awards.jsx'
 import Admin from './pages/Admin.jsx'
 import Predictions from './pages/Predictions.jsx'
@@ -39,6 +40,7 @@ createRoot(document.getElementById('root')).render(
             <Route path="h2h" element={<H2H />} />
             <Route path="stats" element={<Stats />} />
             <Route path="friendlies" element={<Friendlies />} />
+            <Route path="events" element={<Events />} />
             <Route path="awards" element={<Awards />} />
             <Route path="predictions" element={<Predictions />} />
             <Route path="bets" element={<Bets />} />

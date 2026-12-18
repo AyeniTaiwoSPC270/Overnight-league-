@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { oddsFromResults } from '../lib/odds.js'
 import { reminderMessages, waLink } from '../lib/reminders.js'
+import { FORMATS, ROUND_NAMES, clearTie, cupChampion, cupTies, newCup, placeholder, scoreTie } from '../lib/cup.js'
+import CupView from '../components/CupView.jsx'
 import GameStatsView from '../components/GameStatsView.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, Notice, PageTitle, Switch, btnDanger, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const TABS = ['Approvals', 'Reminders', 'Results', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons']
+const TABS = ['Approvals', 'Reminders', 'Results', 'Cup', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons']
 
 // Runs an admin action and shows its error (wrong PIN, lockout...) instead of failing silently.
 function useRun() {
@@ -509,6 +511,103 @@ function FriendliesAdmin() {
   )
 }
 
+// One cup game: type the score (and who won on penalties if a knockout game is level).
+function TieEditor({ cup, t, save }) {
+  const { nameOf } = useLeague()
+  const { err, busy, run } = useRun()
+  const [ga, setGa] = useState(t.res?.ga ?? '')
+  const [gb, setGb] = useState(t.res?.gb ?? '')
+  const [pen, setPen] = useState(t.res?.pen ?? '')
+  const ready = t.a && t.b
+  const level = ga !== '' && ga === gb && t.round !== 'G'
+  const name = (id, side) => (id ? nameOf(id) : placeholder(t.from[side]))
+  return (
+    <div className="border border-line rounded-[6px] p-3 bg-raised">
+      <div className="grid grid-cols-[1fr_auto_auto_auto_1fr] items-center gap-2">
+        <span className={`text-right truncate ${ready ? 'font-semibold' : 'text-ink-muted italic'}`}>{name(t.a, 0)}</span>
+        <input aria-label={`${name(t.a, 0)} goals`} className={`${inputCls} !w-14 text-center`} inputMode="numeric" disabled={!ready} value={ga} onChange={(e) => setGa(e.target.value.replace(/\D/g, ''))} />
+        <span className="text-ink-muted">–</span>
+        <input aria-label={`${name(t.b, 1)} goals`} className={`${inputCls} !w-14 text-center`} inputMode="numeric" disabled={!ready} value={gb} onChange={(e) => setGb(e.target.value.replace(/\D/g, ''))} />
+        <span className={`truncate ${ready ? 'font-semibold' : 'text-ink-muted italic'}`}>{name(t.b, 1)}</span>
+      </div>
+      {level && (
+        <div className="mt-2 flex items-center gap-2 text-[14px]">
+          <span className="text-ink-muted">Level. Won on penalties:</span>
+          {[['a', t.a], ['b', t.b]].map(([k, id]) => <button key={k} className={`${btnSecondary} !h-9 ${pen === k ? '!bg-brand' : ''}`} onClick={() => setPen(k)}>{nameOf(id)}</button>)}
+        </div>
+      )}
+      <Err err={err} />
+      <div className="mt-2 flex gap-2">
+        <button className={`${btnPrimary} !h-10`} aria-busy={busy} disabled={!ready || ga === '' || gb === '' || busy} onClick={() => run(() => save(scoreTie(cup, t.id, +ga, +gb, pen)))}>Save</button>
+        {t.res && <button className={`${btnSecondary} !h-10`} aria-busy={busy} disabled={busy} onClick={() => run(async () => { await save(clearTie(cup, t.id)); setGa(''); setGb(''); setPen('') })}>Clear</button>}
+      </div>
+    </div>
+  )
+}
+
+// The cup: pick a format, confirm the seeding (from the table), then enter scores as the games are played.
+function CupAdmin() {
+  const { data, table, nameOf, adminPin, actions } = useLeague()
+  const { err, busy, run } = useRun()
+  const cups = data.cups || []
+  const cup = cups[cups.length - 1]
+  const live = cup && !cupChampion(cup)
+  const [format, setFormat] = useState('knockout')
+  const [name, setName] = useState('')
+  const [seeds, setSeeds] = useState(() => table.map((r) => r.id))
+  const saveCup = (next) => actions.setCups([...cups.slice(0, -1), next], adminPin)
+  const setSeed = (i, id) => setSeeds((cur) => { const n = [...cur]; const j = n.indexOf(id); if (j >= 0) n[j] = n[i]; n[i] = id; return n })
+  const ties = live || cup ? cupTies(cup) : []
+  return (
+    <div className="space-y-4">
+      {!live && (
+        <Card title="Start a cup">
+          <div className="space-y-4 max-w-xl">
+            {cup && <Notice msg={{ ok: true, text: `${cup.name} is finished. Its champion is saved under Past cups.` }} />}
+            <Field label="Name"><input className={inputCls} placeholder="Overnight Cup" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+            <div>
+              <span className="label block mb-1">Format</span>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {Object.entries(FORMATS).map(([k, f]) => (
+                  <button key={k} onClick={() => setFormat(k)} className={`text-left rounded-[6px] border p-3 ${format === k ? 'border-brand-bright bg-brand/15' : 'border-line bg-raised'}`}>
+                    <span className="display text-[18px] block">{f.name}</span><span className="text-[14px] text-ink-muted">{f.blurb}</span>
+                  </button>))}
+              </div>
+            </div>
+            <div>
+              <span className="label block mb-1">Seeding (best first)</span>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {seeds.slice(0, 8).map((id, i) => (
+                  <label key={i} className="flex items-center gap-2"><span className="display w-6 text-ink-muted">{i + 1}</span>
+                    <select className={inputCls} value={id} onChange={(e) => setSeed(i, e.target.value)}>{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>))}
+              </div>
+              <p className="text-[13px] text-ink-muted mt-1">Starts as the current table. {format === 'knockout' ? '1 plays 8, 4 plays 5, 2 plays 7, 3 plays 6.' : 'Group A is seeds 1, 4, 5, 8. Group B is seeds 2, 3, 6, 7.'}</p>
+            </div>
+            <Err err={err} />
+            <button className={btnPrimary} aria-busy={busy} disabled={busy || seeds.length < 8} onClick={() => run(() => actions.setCups([...cups, newCup(format, name, seeds.slice(0, 8))], adminPin))}>Start cup</button>
+          </div>
+        </Card>
+      )}
+      {cup && (
+        <>
+          <Card title={`${cup.name}: enter scores`} right={FORMATS[cup.format].name}>
+            {['G', 'QF', 'SF', 'F'].filter((r) => ties.some((t) => t.round === r)).map((r) => (
+              <div key={r} className="mb-5 last:mb-0">
+                <p className="display text-[16px] tracking-[0.08em] mb-2">{ROUND_NAMES[r]}</p>
+                <div className="grid gap-3 lg:grid-cols-2">{ties.filter((t) => t.round === r).map((t) => <TieEditor key={t.id + (t.a || '') + (t.b || '') + JSON.stringify(t.res)} cup={cup} t={t} save={saveCup} />)}</div>
+              </div>))}
+            <div className="mt-4 pt-4 border-t border-line flex items-center gap-3">
+              <button className={btnDanger} aria-busy={busy} disabled={busy} onClick={() => { if (confirm(`Delete ${cup.name}? Its bracket and results are lost.`)) run(() => actions.setCups(cups.slice(0, -1), adminPin)) }}>Delete this cup</button>
+              {cupChampion(cup) && <span className="text-ink-muted">Champion: {nameOf(cupChampion(cup))}</span>}
+            </div>
+          </Card>
+          <CupView cup={cup} />
+        </>
+      )}
+    </div>
+  )
+}
+
 export default function Admin() {
   const { data, error } = useLeague()
   const [tab, setTab] = useState('Approvals')
@@ -523,6 +622,7 @@ export default function Admin() {
         {tab === 'Approvals' && <Approvals />}
         {tab === 'Reminders' && <Reminders />}
         {tab === 'Results' && <Results />}
+        {tab === 'Cup' && <CupAdmin />}
         {tab === 'Friendlies' && <FriendliesAdmin />}
         {tab === 'Players' && <div className="grid gap-4 lg:grid-cols-2">{data.players.map((p) => <PlayerRow key={p.id + p.name} p={p} />)}</div>}
         {tab === 'Slots' && <Slots />}

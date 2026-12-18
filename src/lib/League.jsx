@@ -75,7 +75,7 @@ export function LeagueProvider({ children }) {
     actions: {
       submitScore: act(store.submitScore), approve: act(store.approve), editApprove: act(store.editApprove),
       reject: act(store.reject), setResult: act(store.setResult), clearResult: act(store.clearResult),
-      forfeit: act(store.forfeit), setConfig: act(store.setConfig), setSlotDeadline: act(store.setSlotDeadline),
+      forfeit: act(store.forfeit), setCups: act(store.setCups), setConfig: act(store.setConfig), setSlotDeadline: act(store.setSlotDeadline),
       resetPin: act(store.resetPin), renamePlayer: act(store.renamePlayer), setClubs: act(store.setClubs),
       setSlotStarted: act(store.setSlotStarted), submitPrediction: act(store.submitPrediction), setTitlePick: act(store.setTitlePick), placeBet: act(store.placeBet), publishOdds: act(store.publishOdds),
       addPlayer: act(store.addPlayer), addSlot: act(store.addSlot), addCycle: act(store.addCycle), removeSlot: act(store.removeSlot), finishSeason: act(store.finishSeason), deleteSeason: act(store.deleteSeason), createSeason: act(store.createSeason),

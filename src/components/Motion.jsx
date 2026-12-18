@@ -106,9 +106,19 @@ export function useSiteMotion(key) {
         if (!e.isIntersecting) continue
         if (performance.now() - start > 900) e.target.classList.add('mo-late')
         e.target.classList.add('mo-seen')
-        io.unobserve(e.target)
+        io.unobserve(e.target); waiting.delete(e.target)
       }
     }, { rootMargin: '0px' })
+    // A jump (End key, an anchor, fast flick) can carry the page past a card without it ever being on screen, and
+    // the observer only reports changes. Anything already scrolled past is shown at once, so nothing stays blank.
+    const waiting = new Set()
+    let frame = 0
+    const sweep = () => {
+      frame = 0
+      for (const el of waiting) if (el.getBoundingClientRect().bottom < 0) { el.classList.add('mo-late', 'mo-seen'); io.unobserve(el); waiting.delete(el) }
+    }
+    const onScroll = () => { if (!frame && waiting.size) frame = requestAnimationFrame(sweep) }
+    window.addEventListener('scroll', onScroll, { passive: true })
     const mark = (el, i) => {
       if (OWN.test(el.className?.baseVal ?? el.className ?? '')) return
       el.classList.add('mo-item'); el.style.setProperty('--i', Math.min(i, MAX_STAGGER))
@@ -119,7 +129,7 @@ export function useSiteMotion(key) {
       tagged.add(card)
       card.dataset.mo = '1'
       listOf(card).forEach(mark)
-      io.observe(card)
+      io.observe(card); waiting.add(card)
     }
     const SEL = '.mo-card, [data-mo-list]'
     main.querySelectorAll(SEL).forEach(tag)
@@ -133,6 +143,6 @@ export function useSiteMotion(key) {
       }
     })
     mo.observe(main, { childList: true, subtree: true })
-    return () => { io.disconnect(); mo.disconnect() }
+    return () => { io.disconnect(); mo.disconnect(); window.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame) }
   }, [key])
 }

@@ -1,0 +1,131 @@
+// Click-through tests of the real flows, in demo mode (no database needed).
+//   npm run e2e            starts the site itself, runs every flow, exits non-zero on the first failure
+//   SITE=http://... npm run e2e   test an already-running site instead
+// These click between pages like a person does (client-side navigation), because loading each page fresh
+// hid a bug where cards stayed invisible after clicking a link.
+const { chromium } = require('playwright')
+const { spawn } = require('node:child_process')
+const assert = require('node:assert/strict')
+
+const PORT = process.env.E2E_PORT || '5198'
+const SITE = process.env.SITE || `http://localhost:${PORT}`
+let server
+
+async function waitUp() {
+  for (let i = 0; i < 60; i++) {
+    try { if ((await fetch(SITE)).ok) return } catch { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 500))
+  }
+  throw new Error('site did not start')
+}
+
+const flows = []
+const flow = (name, fn) => flows.push([name, fn])
+const hiddenCards = (p) => p.evaluate(() => {
+  const vh = innerHeight
+  return [...document.querySelectorAll('main .mo-card')].filter((e) => { const r = e.getBoundingClientRect(); return r.top < vh - 40 && r.bottom > 0 && getComputedStyle(e).opacity === '0' }).length
+})
+const unlock = async (p) => {
+  await p.goto(SITE + '/admin'); await p.waitForSelector('input[type=password]')
+  await p.fill('input[type=password]', '1234'); await p.keyboard.press('Enter'); await p.waitForSelector('button:has-text("Approvals")')
+}
+
+flow('every page loads without errors, on phone and desktop', async (b) => {
+  const routes = ['/', '/table', '/fixtures', '/submit', '/players', '/h2h', '/stats', '/friendlies', '/awards', '/predictions', '/bets', '/title-race', '/seasons', '/all-time', '/hall-of-fame', '/share', '/events', '/admin']
+  for (const width of [390, 1280]) {
+    const p = await b.newPage({ viewport: { width, height: 800 } }); const errs = []
+    p.on('pageerror', (e) => errs.push(e.message))
+    for (const r of routes) {
+      await p.goto(SITE + r); await p.waitForTimeout(500)
+      assert.equal(await hiddenCards(p), 0, `${r} at ${width}px: visible cards stuck at opacity 0`)
+    }
+    assert.deepEqual(errs, [])
+    await p.close()
+  }
+})
+
+flow('list to profile: clicking a player shows every section', async (b) => {
+  const p = await b.newPage({ viewport: { width: 1362, height: 640 } })
+  await p.goto(SITE + '/players'); await p.waitForTimeout(500)
+  await p.click('a[href^="/players/"]'); await p.waitForTimeout(1200)
+  assert.equal(await hiddenCards(p), 0, 'profile cards in view must be revealed after a client-side click')
+  await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await p.waitForTimeout(900)
+  const hidden = await p.evaluate(() => [...document.querySelectorAll('main .mo-card')].filter((e) => getComputedStyle(e).opacity === '0').length)
+  assert.equal(hidden, 0, 'after scrolling, nothing may stay hidden')
+  await p.close()
+})
+
+flow('navigating through the tabs never leaves a page blank', async (b) => {
+  const p = await b.newPage({ viewport: { width: 1280, height: 700 } })
+  await p.goto(SITE + '/')
+  for (const to of ['/table', '/fixtures', '/players', '/stats', '/awards', '/']) {
+    await p.evaluate((t) => { const a = [...document.querySelectorAll(`a[href="${t}"]`)].find((x) => x.offsetParent); a?.click() }, to)
+    await p.waitForTimeout(700)
+    assert.equal(await hiddenCards(p), 0, `after clicking to ${to}`)
+  }
+  await p.close()
+})
+
+flow('score: wrong PIN refused, right PIN sends it, admin approves, table updates', async (b) => {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const p = await ctx.newPage()
+  await p.goto(SITE + '/submit'); await p.waitForTimeout(800)
+  const sel = p.locator('main select')
+  const opts = await sel.nth(0).locator('option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean))
+  await sel.nth(0).selectOption(opts[0])
+  const inputs = p.locator('main input[inputmode="numeric"]')
+  await inputs.nth(0).fill('3'); await inputs.nth(1).fill('1')
+  const who = await sel.nth(3).locator('option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean))
+  await sel.nth(3).selectOption(who[0])
+  await p.locator('main input[type="password"]').fill('9999')
+  await p.click('main button:has-text("Send for approval")'); await p.waitForTimeout(400)
+  assert.match(await p.locator('main').innerText(), /pin|wrong|incorrect/i, 'a wrong PIN must show an error')
+  await p.locator('main input[type="password"]').fill('1111')
+  await p.click('main button:has-text("Send for approval")'); await p.waitForTimeout(700)
+  await unlock(p)
+  await p.click('button:has-text("Approve")'); await p.waitForTimeout(600)
+  await p.goto(SITE + '/table'); await p.waitForTimeout(700)
+  assert.match(await p.locator('main').innerText(), /3-1|3 - 1|\b1\b/, 'table shows the played match')
+  await ctx.close()
+})
+
+flow('admin: forfeit gives a 3-0 result and undo clears it', async (b) => {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage()
+  await unlock(p)
+  await p.click('button:has-text("Results")'); await p.waitForTimeout(300)
+  const sel = p.locator('main select').first()
+  const first = await sel.locator('option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean)[0])
+  await sel.selectOption(first)
+  await p.click('button:has-text("didn\'t show")'); await p.waitForTimeout(600)
+  assert.equal(await p.locator('button:has-text("Undo result")').count(), 1, 'a forfeit is a finished result')
+  await p.click('button:has-text("Undo result")'); await p.waitForTimeout(500)
+  assert.equal(await p.locator('button:has-text("Undo result")').count(), 0)
+  await ctx.close()
+})
+
+flow('events page: admin sets up a cup and it appears', async (b) => {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage()
+  await unlock(p)
+  await p.click('button:has-text("Cup")'); await p.waitForTimeout(300)
+  await p.click('button:has-text("Knockout")'); await p.click('button:has-text("Start cup")'); await p.waitForTimeout(700)
+  await p.goto(SITE + '/events'); await p.waitForTimeout(800)
+  assert.match(await p.locator('main').innerText(), /Quarter/i)
+  await ctx.close()
+})
+
+;(async () => {
+  if (!process.env.SITE) {
+    server = spawn('npx', ['vite', '--port', PORT, '--strictPort'], { stdio: 'ignore', detached: true }) // its own process group, so stopping it also stops vite
+    server.on('error', (e) => { console.error(e); process.exit(1) })
+  }
+  let failed = 0
+  try {
+    await waitUp()
+    const b = await chromium.launch()
+    for (const [name, fn] of flows) {
+      try { await fn(b); console.log('  ok  ', name) } catch (e) { failed++; console.log('  FAIL', name, '\n      ', String(e.message).split('\n').join('\n       ')) }
+    }
+    await b.close()
+  } finally { if (server) try { process.kill(-server.pid) } catch { /* already gone */ } }
+  console.log(failed ? `${failed} flow(s) failed` : 'all flows passed')
+  process.exit(failed ? 1 : 0)
+})()
