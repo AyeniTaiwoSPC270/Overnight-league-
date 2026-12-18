@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
 import { friendlyGames, friendlyPlayers } from '../lib/friendlies.js'
 import { computeTable } from '../lib/stats.js'
-import { AdminGate, Card, Field, Loading, btnPrimary, inputCls } from '../components/ui.jsx'
+import { Card, Field, Loading, btnPrimary, inputCls } from '../components/ui.jsx'
 import LeagueTable from '../components/LeagueTable.jsx'
 import Matchup from '../components/Matchup.jsx'
 import HighlightsUpload from '../components/HighlightsUpload.jsx'
@@ -12,7 +12,7 @@ import { statsMatchScore } from '../lib/highlights.js'
 import FriendlyList from '../components/FriendlyList.jsx'
 
 export default function Friendlies() {
-  const { data, nameOf, actions, adminPin, error } = useLeague()
+  const { data, nameOf, actions, error } = useLeague()
   const [me, setMe] = useState('')
   const [opp, setOpp] = useState('')
   const [mine, setMine] = useState('')
@@ -35,12 +35,6 @@ export default function Friendlies() {
   const confirmed = (friendlies || []).filter((f) => f.status === 'confirmed')
   const ready = me && opp && me !== opp && mine !== '' && theirs !== '' && pin
   const pa = a || players[0]?.id || '', pb = b || players.find((p) => p.id !== pa)?.id || ''
-
-  // Admin removal of any friendly. Asks first, because it cannot be undone.
-  const removeFriendly = async (id) => {
-    if (!window.confirm('Delete this friendly for good?')) return
-    try { await actions.friendlyDelete(id, adminPin); setMsg({ ok: true, text: 'Friendly deleted.' }) } catch (err) { setMsg({ ok: false, text: err.message }) }
-  }
 
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setMsg(null)
@@ -81,12 +75,7 @@ export default function Friendlies() {
         {table.length === 0 || table[0].mp === 0 ? <p className="p-4 text-ink-muted">No confirmed friendlies yet.</p> : <LeagueTable rows={table} full />}
       </Card>
       <Card title="Results" right={`${confirmed.length}`}>
-        <FriendlyList items={confirmed} adminPin={adminPin} onDelete={removeFriendly} />
-        {!adminPin && (
-          <details className="mt-3"><summary className="label cursor-pointer">Admin: delete friendlies</summary>
-            <div className="mt-2"><AdminGate>{null}</AdminGate></div>
-          </details>
-        )}
+        <FriendlyList items={confirmed} />
       </Card>
       {players.length >= 2 && (
         <div className="space-y-3">

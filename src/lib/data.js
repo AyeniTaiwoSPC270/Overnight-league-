@@ -123,6 +123,7 @@ function makeSupabaseStore() {
       return j.reading
     },
     friendlySubmit: (a) => rpc('friendly_submit', { p_player: a.playerId, p_pin: a.pin, p_opponent: a.opponentId, p_my_goals: a.myGoals, p_their_goals: a.theirGoals, p_stats: a.stats || null, p_image: a.imagePath || null }),
+    friendlyEdit: (id, adminPin, hg, ag) => rpc('friendly_admin_edit', { p_id: id, p_admin_pin: adminPin, p_home_goals: hg, p_away_goals: ag }),
     friendlyDelete: (id, adminPin) => rpc('friendly_admin_delete', { p_id: id, p_admin_pin: adminPin }),
     submitScore: (a) => rpc('submit_score', { p_match: a.matchId, p_player: a.playerId, p_pin: a.pin, p_hg: a.hg, p_ag: a.ag, p_home_club: a.homeClub || null, p_away_club: a.awayClub || null, p_stats: a.stats || null, p_image: a.imagePath || null }),
     approve: (id, pin) => rpc('approve_submission', { p_sub: id, p_admin_pin: pin }),
@@ -345,6 +346,7 @@ function makeDemoStore() {
       state.friendlies.unshift({ id: `f${Date.now()}`, home: a.playerId, away: a.opponentId, hg: a.myGoals, ag: a.theirGoals, status: 'confirmed', createdAt: new Date().toISOString() })
       save(); return { ok: true }
     },
+    async friendlyEdit(id, pin, hg, ag) { adminOk(pin); const f = (state.friendlies || []).find((x) => x.id === id); if (!f) throw new Error('That friendly no longer exists.'); Object.assign(f, { hg, ag }); save(); return { ok: true } },
     async friendlyDelete(id, pin) { adminOk(pin); state.friendlies = (state.friendlies || []).filter((x) => x.id !== id); save(); return { ok: true } },
     async submitScore(a) {
       if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import GameStatsView from './GameStatsView.jsx'
 
-export default function FriendlyList({ items, adminPin, onDelete }) {
+export default function FriendlyList({ items }) {
   const { nameOf } = useLeague()
   if (!items.length) return <p className="text-ink-muted">No friendlies yet.</p>
   return items.map((f) => (
@@ -12,7 +12,6 @@ export default function FriendlyList({ items, adminPin, onDelete }) {
       <span className="flex-1 truncate">{nameOf(f.home)} <span className="display text-[18px] text-lime px-1">{f.hg} – {f.ag}</span> {nameOf(f.away)}</span>
       <span className="label hidden sm:inline">{new Date(f.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
       <Link to={`/share?card=friendly&friendly=${f.id}`} className="text-brand-bright text-[13px]">Share</Link>
-      {adminPin && <button onClick={() => onDelete(f.id)} className="text-[13px] text-red-400">Delete</button>}
     </p>
     {(f.stats || f.imagePath) && (
       <details className="pb-2"><summary className="label cursor-pointer">Highlights</summary>

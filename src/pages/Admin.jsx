@@ -5,7 +5,7 @@ import { oddsFromResults } from '../lib/odds.js'
 import GameStatsView from '../components/GameStatsView.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const TABS = ['Approvals', 'Results', 'Predictions', 'Bets', 'Players', 'Slots', 'Fixtures', 'Seasons']
+const TABS = ['Approvals', 'Results', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons']
 
 // Runs an admin action and shows its error (wrong PIN, lockout...) instead of failing silently.
 function useRun() {
@@ -406,6 +406,43 @@ function SeasonsAdmin() {
   )
 }
 
+// Every friendly, waiting or not: correct a wrong score or delete one. Friendlies never touch the league.
+function FriendliesAdmin() {
+  const { data, nameOf, adminPin, actions } = useLeague()
+  const { err, busy, run } = useRun()
+  const [editing, setEditing] = useState(null) // { id, hg, ag }
+  const list = data.friendlies || []
+  if (!list.length) return <Card><Empty>No friendlies yet.</Empty></Card>
+  return (
+    <div className="space-y-3">
+      <Err err={err} />
+      {list.map((f) => {
+        const ed = editing?.id === f.id ? editing : null
+        return (
+          <Card key={f.id} title={`${nameOf(f.home)} v ${nameOf(f.away)}`} right={new Date(f.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}>
+            <p className="mb-1"><span className="display text-[28px] text-lime">{f.hg} – {f.ag}</span> <span className="text-ink-muted text-[13px]">logged by {nameOf(f.home)}</span></p>
+            {(f.stats || f.imagePath) && <details className="mb-3"><summary className="label cursor-pointer">Highlights</summary><div className="mt-2"><GameStatsView stats={f.stats} imagePath={f.imagePath} hg={f.hg} ag={f.ag} homeName={nameOf(f.home)} awayName={nameOf(f.away)} /></div></details>}
+            {ed && (
+              <div className="flex gap-2 mb-3">
+                {['hg', 'ag'].map((k) => <input key={k} className={`${inputCls} !w-20 text-center`} inputMode="numeric" value={ed[k]} aria-label={k === 'hg' ? `${nameOf(f.home)} goals` : `${nameOf(f.away)} goals`} onChange={(e) => setEditing({ ...ed, [k]: e.target.value.replace(/\D/g, '') })} />)}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {ed ? (<>
+                <button className={btnPrimary} disabled={busy || ed.hg === '' || ed.ag === ''} onClick={() => run(async () => { await actions.friendlyEdit(f.id, adminPin, +ed.hg, +ed.ag); setEditing(null) })}>Save score</button>
+                <button className={btnSecondary} onClick={() => setEditing(null)}>Cancel</button>
+              </>) : (<>
+                <button className={btnSecondary} onClick={() => setEditing({ id: f.id, hg: String(f.hg), ag: String(f.ag) })}>Edit score</button>
+                <button className={`${btnSecondary} !text-red-400`} disabled={busy} onClick={() => { if (window.confirm(`Delete ${nameOf(f.home)} ${f.hg}–${f.ag} ${nameOf(f.away)} for good?`)) run(() => actions.friendlyDelete(f.id, adminPin)) }}>Delete</button>
+              </>)}
+            </div>
+          </Card>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function Admin() {
   const { data, error } = useLeague()
   const [tab, setTab] = useState('Approvals')
@@ -419,6 +456,7 @@ export default function Admin() {
         </div>
         {tab === 'Approvals' && <Approvals />}
         {tab === 'Results' && <Results />}
+        {tab === 'Friendlies' && <FriendliesAdmin />}
         {tab === 'Players' && <div className="grid gap-4 lg:grid-cols-2">{data.players.map((p) => <PlayerRow key={p.id + p.name} p={p} />)}</div>}
         {tab === 'Slots' && <Slots />}
         {tab === 'Bets' && <BetsAdmin />}
