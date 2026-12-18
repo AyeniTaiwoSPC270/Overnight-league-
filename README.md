@@ -58,7 +58,7 @@ With no Supabase keys the site runs on fake data stored in your browser. **Admin
 
 1. Create a Supabase project.
 2. SQL editor: run `supabase/schema.sql`, then `supabase/seed.sql` (Season 2, 8 placeholder players, 56 fixtures, 14 slots).
-3. Run the two newest migrations, `supabase/migrations/20261220_friendlies_no_confirm.sql` then `20261221_auto_approve_deadlines.sql` (`schema.sql` already contains the earlier ones, see [Updating a database](#updating-a-database)).
+3. Nothing else to run: `schema.sql` already contains every migration up to `20261225_push.sql` (see [Updating a database](#updating-a-database)). Notifications also need the `pg_net` and `pg_cron` extensions, the `push-send` function in `supabase/functions/`, and the `push_settings` rows described in `20261225_push.sql`.
 4. **Set your admin PIN** (nobody has a PIN until you do this). Pick your own 4 to 6 digits:
    ```sql
    update players set pin_hash = extensions.crypt('YOUR_PIN', extensions.gen_salt('bf')) where is_admin;
@@ -294,7 +294,7 @@ docs/images/    pictures used by this README
 <a id="updating-a-database"></a>
 <img src="docs/images/h-db.png" alt="Updating a database" width="100%">
 
-`supabase/schema.sql` is the full install for an empty project, and it already contains everything up to `20261219_highlights.sql`. If your project already has an earlier version, apply only what is new: the Phase 2 and 3 block at the end of `schema.sql` (from "Phase 2: predictions stay hidden"), then each file in `supabase/migrations/` you have not run yet, oldest first.
+`supabase/schema.sql` is the full install for an empty project, and it already contains every file in `supabase/migrations/` (up to `20261225_push.sql`). If your project already has an earlier version, apply only what is new: the Phase 2 and 3 block at the end of `schema.sql` (from "Phase 2: predictions stay hidden"), then each file in `supabase/migrations/` you have not run yet, oldest first.
 
 | Migration | Adds |
 |---|---|
@@ -304,5 +304,9 @@ docs/images/    pictures used by this README
 | `20261219_highlights.sql` | Screenshot stats and pictures on matches and friendlies |
 | `20261220_friendlies_no_confirm.sql` | Friendlies count at once, with no confirm step |
 | `20261221_auto_approve_deadlines.sql` | Auto mode, slot deadlines, 3-0 forfeits |
+| `20261222_cups.sql` | Cup competition (Events page) |
+| `20261223_audit_log.sql` | Admin audit log |
+| `20261224_banter_challenges.sql` | Match banter and challenges |
+| `20261225_push.sql` | Web push notifications (needs `pg_net`, `pg_cron` and the `push-send` function) |
 
 **Status.** All three phases are built, plus the extras above. Not built: the prize pool (deliberately kept off the site). Ideas for later: a knockout cup alongside the league, an events page, a custom domain.

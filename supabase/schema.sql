@@ -1,5 +1,6 @@
 -- Overnight League schema. Run once in the Supabase SQL editor, then run seed.sql.
 -- Safe to re-run on an empty project; it is NOT a migration for a live database.
+-- It is the full install: every file in supabase/migrations/ up to 20261225_push.sql is already included below.
 
 create extension if not exists pgcrypto with schema extensions;
 
@@ -1005,3 +1006,685 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 grant execute on function friendly_admin_edit(uuid, text, int, int) to anon, authenticated;
+
+
+-- ======================================================================
+-- From migrations/20261220_friendlies_no_confirm.sql
+-- ======================================================================
+-- Friendlies no longer need the opponent to confirm: one player logs it and it counts straight away.
+-- The status column stays (existing rows are 'confirmed'); nothing creates 'pending' any more.
+-- Because nobody double-checks the score now, the old "5 waiting" brake becomes a daily one:
+-- at most 10 friendlies a day from one person. The admin can still delete any friendly.
+
+update friendlies set status = 'confirmed', confirmed_at = coalesce(confirmed_at, now()) where status = 'pending';
+
+drop function if exists friendly_confirm(uuid, uuid, text);
+drop function if exists friendly_drop(uuid, uuid, text);
+
+create or replace function friendly_submit(p_player uuid, p_pin text, p_opponent uuid, p_my_goals int, p_their_goals int, p_stats jsonb default null, p_image text default null)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  err := _highlights_ok(p_stats, p_image);
+  if err is not null then return _fail(err); end if;
+  if p_opponent is null or p_opponent = p_player then return _fail('Pick an opponent who is not you.'); end if;
+  if p_my_goals is null or p_their_goals is null or p_my_goals < 0 or p_their_goals < 0 or p_my_goals > 30 or p_their_goals > 30 then
+    return _fail('Enter scores between 0 and 30.');
+  end if;
+  if exists (select 1 from players where id in (p_player, p_opponent) and is_admin) then return _fail('Friendlies are for league players.'); end if;
+  if (select count(distinct player_id) from entries where player_id in (p_player, p_opponent)) <> 2 then
+    return _fail('Both players must have played in the league.');
+  end if;
+  if (select count(*) from friendlies where home_id = p_player and created_at > now() - interval '1 day') >= 10 then
+    return _fail('That is 10 friendlies in a day. Try again tomorrow, or ask the admin.');
+  end if;
+  insert into friendlies (home_id, away_id, home_goals, away_goals, stats, image_path, status, confirmed_at)
+  values (p_player, p_opponent, p_my_goals, p_their_goals, p_stats, p_image, 'confirmed', now());
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Admin can correct a friendly's score. Goal times are dropped because they would no longer add up.
+create or replace function friendly_admin_edit(p_id uuid, p_admin_pin text, p_home_goals int, p_away_goals int) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if p_home_goals is null or p_away_goals is null or p_home_goals < 0 or p_away_goals < 0 or p_home_goals > 30 or p_away_goals > 30 then
+    return _fail('Enter scores between 0 and 30.');
+  end if;
+  update friendlies set home_goals = p_home_goals, away_goals = p_away_goals,
+         stats = case when stats is null then null else jsonb_set(stats, '{goals}', '[]'::jsonb) end
+   where id = p_id;
+  if not found then return _fail('That friendly no longer exists.'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+grant execute on function friendly_admin_edit(uuid, text, int, int) to anon, authenticated;
+
+
+-- ======================================================================
+-- From migrations/20261221_auto_approve_deadlines.sql
+-- ======================================================================
+-- Auto-approve, slot deadlines and 3-0 forfeits.
+--  * app_config 'auto_approve': when 'true', a submitted score counts straight away (no admin approval).
+--  * slots.deadline: when a slot's games must be played by. Shown as a countdown; reminders use it.
+--  * matches.forfeit: 'home' or 'away' = that player didn't show and lost 0-3 / 3-0. Stats skip forfeits.
+
+insert into app_config values ('auto_approve', 'false') on conflict (key) do nothing;
+alter table slots add column if not exists deadline timestamptz;
+alter table matches add column if not exists forfeit text check (forfeit in ('home', 'away'));
+
+-- Admin switches. Only these keys can be changed from the site.
+create or replace function admin_set_config(p_key text, p_value text, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if p_key not in ('auto_approve', 'predict_own_match') or p_value not in ('true', 'false') then return _fail('Unknown setting.'); end if;
+  insert into app_config values (p_key, p_value) on conflict (key) do update set value = excluded.value;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Same checks as before; with auto_approve on, the score is final at once.
+create or replace function submit_score(p_match uuid, p_player uuid, p_pin text, p_hg int, p_ag int, p_home_club text, p_away_club text, p_stats jsonb default null, p_image text default null)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare err text; m matches%rowtype; he entries%rowtype; ae entries%rowtype; auto boolean;
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  err := _highlights_ok(p_stats, p_image);
+  if err is not null then return _fail(err); end if;
+  select * into m from matches where id = p_match;
+  if not found then return _fail('Match not found'); end if;
+  if m.status = 'final' then return _fail('This match already has a result. Ask the admin to correct it.'); end if;
+  select * into he from entries where id = m.home_entry_id;
+  select * into ae from entries where id = m.away_entry_id;
+  if p_player not in (he.player_id, ae.player_id) then return _fail('You can only submit a score for a match you play in.'); end if;
+  if p_hg is null or p_ag is null or p_hg < 0 or p_ag < 0 or p_hg > 30 or p_ag > 30 then return _fail('Enter a score between 0 and 30.'); end if;
+  if p_home_club is not null and cardinality(he.clubs) > 0 and not (p_home_club = any(he.clubs)) then return _fail('Home club is not one of that player''s clubs.'); end if;
+  if p_away_club is not null and cardinality(ae.clubs) > 0 and not (p_away_club = any(ae.clubs)) then return _fail('Away club is not one of that player''s clubs.'); end if;
+
+  auto := coalesce((select value from app_config where key = 'auto_approve'), 'false') = 'true';
+  delete from submissions where match_id = p_match and status = 'pending';
+  insert into submissions (match_id, home_goals, away_goals, home_club, away_club, submitted_by, stats, image_path, status, reviewed_at)
+  values (p_match, p_hg, p_ag, p_home_club, p_away_club, p_player, p_stats, p_image,
+          case when auto then 'approved' else 'pending' end, case when auto then now() end);
+  if auto then
+    perform _finalize(p_match, p_hg, p_ag, p_home_club, p_away_club);
+    update matches set stats = p_stats, image_path = p_image, forfeit = null where id = p_match;
+  end if;
+  return jsonb_build_object('ok', true, 'final', auto);
+end $$;
+
+-- 3-0 to the player who showed up. p_loser is 'home' or 'away'.
+create or replace function admin_forfeit(p_match uuid, p_loser text, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if p_loser not in ('home', 'away') then return _fail('Pick who did not show.'); end if;
+  if not exists (select 1 from matches where id = p_match) then return _fail('Match not found'); end if;
+  if p_loser = 'home' then perform _finalize(p_match, 0, 3, null, null);
+  else perform _finalize(p_match, 3, 0, null, null); end if;
+  update matches set forfeit = p_loser, stats = null, image_path = null where id = p_match;
+  update submissions set status = 'rejected', reviewed_at = now() where match_id = p_match and status = 'pending';
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- A typed result or an undo is never a forfeit.
+create or replace function admin_set_result(p_match uuid, p_admin_pin text, p_hg int, p_ag int, p_home_club text, p_away_club text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if p_hg is null or p_ag is null or p_hg < 0 or p_ag < 0 or p_hg > 30 or p_ag > 30 then return _fail('Enter a score between 0 and 30.'); end if;
+  if not exists (select 1 from matches where id = p_match) then return _fail('Match not found'); end if;
+  perform _finalize(p_match, p_hg, p_ag, p_home_club, p_away_club);
+  update matches set forfeit = null where id = p_match;
+  update submissions set status = 'rejected', reviewed_at = now() where match_id = p_match and status = 'pending';
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function clear_result(p_match uuid, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  update matches set home_goals = null, away_goals = null, home_club = null, away_club = null,
+         status = 'scheduled', approved_at = null, forfeit = null where id = p_match;
+  update predictions set points = null where match_id = p_match;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function set_slot_deadline(p_season uuid, p_slot int, p_deadline timestamptz, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  update slots set deadline = p_deadline where season_id = p_season and slot_no = p_slot;
+  if not found then return _fail('Slot not found'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+grant execute on function admin_set_config(text, text, text), admin_forfeit(uuid, text, text),
+  set_slot_deadline(uuid, int, timestamptz, text) to anon, authenticated;
+
+
+-- ======================================================================
+-- From migrations/20261222_cups.sql
+-- ======================================================================
+-- The cup (an event between seasons). The whole list of cups is one JSON row in app_config, key 'cups'.
+-- Everyone can read it (app_config is public-read); only the admin can change it, through this function.
+-- The site works out the bracket, the group tables and the champion from the scores, so nothing else is stored.
+create or replace function admin_set_cups(p_cups text, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; j jsonb;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  begin j := p_cups::jsonb; exception when others then return _fail('That is not valid cup data.'); end;
+  if jsonb_typeof(j) <> 'array' or jsonb_array_length(j) > 50 or length(p_cups) > 200000 then return _fail('That is not valid cup data.'); end if;
+  insert into app_config values ('cups', p_cups) on conflict (key) do update set value = excluded.value;
+  return jsonb_build_object('ok', true);
+end $$;
+grant execute on function admin_set_cups(text, text) to anon, authenticated;
+
+
+-- ======================================================================
+-- From migrations/20261223_audit_log.sql
+-- ======================================================================
+-- Audit log: who-changed-what for the admin. Written by triggers, so every path that changes a result,
+-- a pending score, a PIN, a setting or a slot is recorded without touching the functions that do the work.
+-- Nobody can read the table directly; only the admin, through admin_audit().
+create table if not exists audit_log (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  action text not null,
+  summary text not null
+);
+create index if not exists audit_log_at on audit_log (at desc);
+alter table audit_log enable row level security;
+revoke all on audit_log from anon, authenticated;
+
+create or replace function _match_label(p_match uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select '#' || m.match_no || ' (slot ' || m.slot || ') ' || hp.name || ' v ' || ap.name
+  from matches m
+  join entries he on he.id = m.home_entry_id join players hp on hp.id = he.player_id
+  join entries ae on ae.id = m.away_entry_id join players ap on ap.id = ae.player_id
+  where m.id = p_match
+$$;
+
+-- Logging must never get in the way of real work: if it ever fails, the score or setting still saves.
+create or replace function _audit(p_action text, p_summary text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into audit_log (action, summary) values (p_action, left(coalesce(p_summary, '(details unavailable)'), 300));
+exception when others then
+  null;
+end $$;
+
+create or replace function _audit_matches() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.forfeit is not null and new.forfeit is distinct from old.forfeit then
+    perform _audit('forfeit', _match_label(new.id) || ': ' || new.home_goals || '-' || new.away_goals || ' (forfeit)');
+  elsif new.status = 'final' and (old.status is distinct from 'final') then
+    perform _audit('result', _match_label(new.id) || ': ' || new.home_goals || '-' || new.away_goals);
+  elsif new.status = 'final' and (old.home_goals, old.away_goals) is distinct from (new.home_goals, new.away_goals) then
+    perform _audit('result_changed', _match_label(new.id) || ': ' || old.home_goals || '-' || old.away_goals || ' changed to ' || new.home_goals || '-' || new.away_goals);
+  elsif new.status <> 'final' and old.status = 'final' then
+    perform _audit('result_cleared', _match_label(new.id) || ': the ' || old.home_goals || '-' || old.away_goals || ' result was removed');
+  end if;
+  return null;
+end $$;
+drop trigger if exists audit_matches on matches;
+create trigger audit_matches after update on matches for each row execute function _audit_matches();
+
+create or replace function _audit_submissions() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare who text;
+begin
+  if tg_op = 'INSERT' then
+    select name into who from players where id = new.submitted_by;
+    perform _audit('submitted', who || ' sent ' || new.home_goals || '-' || new.away_goals || ' for ' || _match_label(new.match_id));
+  elsif new.status is distinct from old.status and new.status in ('approved', 'rejected') then
+    perform _audit(new.status, 'Score ' || new.home_goals || '-' || new.away_goals || ' ' || new.status || ' for ' || _match_label(new.match_id));
+  end if;
+  return null;
+end $$;
+drop trigger if exists audit_submissions on submissions;
+create trigger audit_submissions after insert or update on submissions for each row execute function _audit_submissions();
+
+create or replace function _audit_players() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.pin_hash is distinct from old.pin_hash then perform _audit('pin_reset', 'PIN changed for ' || new.name); end if;
+  if new.name is distinct from old.name then perform _audit('renamed', old.name || ' renamed to ' || new.name); end if;
+  return null;
+end $$;
+drop trigger if exists audit_players on players;
+create trigger audit_players after update on players for each row execute function _audit_players();
+
+create or replace function _audit_config() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' or new.value is distinct from old.value then
+    perform _audit('setting', case when new.key = 'cups' then 'Cup data changed' else 'Setting ' || new.key || ' set to ' || new.value end);
+  end if;
+  return null;
+end $$;
+drop trigger if exists audit_config on app_config;
+create trigger audit_config after insert or update on app_config for each row execute function _audit_config();
+
+create or replace function _audit_slots() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.deadline is distinct from old.deadline then
+    perform _audit('deadline', 'Slot ' || new.slot_no || ' deadline ' || coalesce('set to ' || to_char(new.deadline at time zone 'Africa/Lagos', 'DD Mon HH24:MI'), 'removed'));
+  end if;
+  if (new.started_at is null) is distinct from (old.started_at is null) then
+    perform _audit('slot', 'Slot ' || new.slot_no || case when new.started_at is null then ' reopened for predictions' else ' started (predictions locked)' end);
+  end if;
+  return null;
+end $$;
+drop trigger if exists audit_slots on slots;
+create trigger audit_slots after update on slots for each row execute function _audit_slots();
+
+create or replace function admin_audit(p_admin_pin text, p_limit int default 200) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  return jsonb_build_object('ok', true, 'rows', coalesce((
+    select jsonb_agg(jsonb_build_object('id', id, 'at', at, 'action', action, 'summary', summary) order by at desc, id desc)
+    from (select * from audit_log order by at desc, id desc limit least(greatest(coalesce(p_limit, 200), 1), 500)) x), '[]'::jsonb));
+end $$;
+grant execute on function admin_audit(text, int) to anon, authenticated;
+
+
+-- ======================================================================
+-- From migrations/20261224_banter_challenges.sql
+-- ======================================================================
+-- Banter wall (comments on a match) and challenges (a direct dare or an open "who wants a game?").
+-- Everyone can read both tables. Every write goes through a function that checks the player's PIN,
+-- so nobody can post as someone else. The admin can delete any comment or challenge.
+
+-- ------------------------------------------------------------------ banter wall
+create table if not exists match_comments (
+  id uuid primary key default gen_random_uuid(),
+  match_id uuid not null references matches on delete cascade,
+  player_id uuid not null references players on delete cascade,
+  body text not null check (char_length(body) between 1 and 280),
+  created_at timestamptz not null default now()
+);
+create index if not exists match_comments_match on match_comments (match_id, created_at);
+alter table match_comments enable row level security;
+drop policy if exists read_all on match_comments;
+create policy read_all on match_comments for select using (true);
+grant select on match_comments to anon, authenticated;
+
+create or replace function post_comment(p_match uuid, p_player uuid, p_pin text, p_body text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; b text := btrim(coalesce(p_body, ''));
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  if exists (select 1 from players where id = p_player and is_admin) or not exists (select 1 from entries where player_id = p_player) then
+    return _fail('Banter is for league players.');
+  end if;
+  if char_length(b) < 1 or char_length(b) > 280 then return _fail('Write between 1 and 280 characters.'); end if;
+  if not exists (select 1 from matches where id = p_match) then return _fail('Match not found.'); end if;
+  if (select count(*) from match_comments where player_id = p_player and created_at > now() - interval '1 hour') >= 10 then
+    return _fail('Slow down: 10 comments an hour is the limit.');
+  end if;
+  if exists (select 1 from match_comments where player_id = p_player and match_id = p_match and body = b and created_at > now() - interval '1 minute') then
+    return _fail('You just said that.');
+  end if;
+  insert into match_comments (match_id, player_id, body) values (p_match, p_player, b);
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function delete_comment(p_id uuid, p_player uuid, p_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  delete from match_comments where id = p_id and player_id = p_player;
+  if not found then return _fail('You can only delete your own comments.'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function admin_delete_comment(p_id uuid, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  delete from match_comments where id = p_id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- ------------------------------------------------------------------ challenges
+-- to_id null = open board (anyone can take it). status: open -> accepted -> played, or declined / cancelled.
+create table if not exists challenges (
+  id uuid primary key default gen_random_uuid(),
+  from_id uuid not null references players on delete cascade,
+  to_id uuid references players on delete cascade,
+  message text check (message is null or char_length(message) <= 140),
+  status text not null default 'open' check (status in ('open', 'accepted', 'declined', 'cancelled', 'played')),
+  accepted_by uuid references players on delete set null,
+  friendly_id uuid references friendlies on delete set null,
+  created_at timestamptz not null default now(),
+  responded_at timestamptz,
+  check (to_id is null or to_id <> from_id)
+);
+create index if not exists challenges_status on challenges (status, created_at desc);
+alter table challenges enable row level security;
+drop policy if exists read_all on challenges;
+create policy read_all on challenges for select using (true);
+grant select on challenges to anon, authenticated;
+
+create or replace function _league_player(p_id uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from entries where player_id = p_id) and not exists (select 1 from players where id = p_id and is_admin)
+$$;
+
+create or replace function challenge_create(p_player uuid, p_pin text, p_to uuid, p_message text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; msg text := nullif(btrim(coalesce(p_message, '')), '');
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  if not _league_player(p_player) then return _fail('Challenges are for league players.'); end if;
+  if p_to is not null and (p_to = p_player or not _league_player(p_to)) then return _fail('Pick another league player, or leave it open to everyone.'); end if;
+  if msg is not null and char_length(msg) > 140 then return _fail('Keep the message under 140 characters.'); end if;
+  if (select count(*) from challenges where from_id = p_player and status in ('open', 'accepted')) >= 4 then
+    return _fail('You already have 4 challenges going. Wait for one to be played or cancel one.');
+  end if;
+  if p_to is not null and exists (select 1 from challenges where from_id = p_player and to_id = p_to and status in ('open', 'accepted')) then
+    return _fail('You already challenged them.');
+  end if;
+  insert into challenges (from_id, to_id, message) values (p_player, p_to, msg);
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function challenge_respond(p_id uuid, p_player uuid, p_pin text, p_accept boolean) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; c challenges%rowtype;
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  select * into c from challenges where id = p_id for update;
+  if not found then return _fail('That challenge is gone.'); end if;
+  if c.status <> 'open' then return _fail('That challenge has already been answered.'); end if;
+  if p_player = c.from_id then return _fail('You cannot answer your own challenge. Cancel it instead.'); end if;
+  if not _league_player(p_player) then return _fail('Challenges are for league players.'); end if;
+  if c.to_id is not null and c.to_id <> p_player then return _fail('This challenge is for someone else.'); end if;
+  if c.to_id is null and not coalesce(p_accept, false) then return _fail('An open challenge just waits for someone to take it.'); end if;
+  update challenges set status = case when p_accept then 'accepted' else 'declined' end,
+         accepted_by = case when p_accept then p_player else null end, responded_at = now() where id = p_id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function challenge_cancel(p_id uuid, p_player uuid, p_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  update challenges set status = 'cancelled', responded_at = now() where id = p_id and from_id = p_player and status in ('open', 'accepted');
+  if not found then return _fail('You can only cancel your own challenge while it is open or accepted.'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Either player logs the result of an accepted challenge. It becomes a normal friendly (counts at once, never touches the league).
+create or replace function challenge_complete(p_id uuid, p_player uuid, p_pin text, p_my_goals int, p_their_goals int) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; c challenges%rowtype; opp uuid; fid uuid;
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  select * into c from challenges where id = p_id for update;
+  if not found then return _fail('That challenge is gone.'); end if;
+  if c.status <> 'accepted' then return _fail('Only an accepted challenge can be played.'); end if;
+  if p_player not in (c.from_id, c.accepted_by) then return _fail('Only the two players can log this.'); end if;
+  if p_my_goals is null or p_their_goals is null or p_my_goals < 0 or p_their_goals < 0 or p_my_goals > 30 or p_their_goals > 30 then
+    return _fail('Enter scores between 0 and 30.');
+  end if;
+  if (select count(*) from friendlies where home_id = p_player and created_at > now() - interval '1 day') >= 10 then
+    return _fail('That is 10 friendlies in a day. Try again tomorrow, or ask the admin.');
+  end if;
+  opp := case when p_player = c.from_id then c.accepted_by else c.from_id end;
+  insert into friendlies (home_id, away_id, home_goals, away_goals, status, confirmed_at)
+  values (p_player, opp, p_my_goals, p_their_goals, 'confirmed', now()) returning id into fid;
+  update challenges set status = 'played', friendly_id = fid, responded_at = now() where id = p_id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function admin_delete_challenge(p_id uuid, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  delete from challenges where id = p_id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+grant execute on function post_comment(uuid, uuid, text, text), delete_comment(uuid, uuid, text), admin_delete_comment(uuid, text),
+  challenge_create(uuid, text, uuid, text), challenge_respond(uuid, uuid, text, boolean), challenge_cancel(uuid, uuid, text),
+  challenge_complete(uuid, uuid, text, int, int), admin_delete_challenge(uuid, text) to anon, authenticated;
+
+alter publication supabase_realtime add table match_comments, challenges;
+
+
+-- ======================================================================
+-- From migrations/20261225_push.sql
+-- ======================================================================
+-- Web push notifications.
+-- A player turns them on from the site (PIN-checked), which stores their phone's push address here. The database
+-- then works out who to tell, and hands the messages to the `push-send` edge function, which signs and delivers them.
+-- Nothing here is readable by the browser: the addresses are private, and the shared secret never leaves the database.
+--
+-- Messages go out for: a slot starting, a direct challenge (and its acceptance), banter on your match, and deadline reminders.
+-- Every sender is wrapped so that a failed notification can never block the score, comment or challenge that caused it.
+
+create table if not exists push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  player_id uuid not null references players on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  kinds text[] not null default '{slot,challenge,banter,deadline}',
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_player on push_subscriptions (player_id);
+alter table push_subscriptions enable row level security;
+revoke all on push_subscriptions from anon, authenticated;
+
+-- 'url' = the edge function address, 'secret' = the shared secret it checks. Set once by the admin of the project, never in code.
+create table if not exists push_settings (key text primary key, value text not null);
+alter table push_settings enable row level security;
+revoke all on push_settings from anon, authenticated;
+
+-- One row per reminder sent, so the hourly sweep never nags twice.
+create table if not exists push_log (
+  kind text not null, ref text not null, player_id uuid not null references players on delete cascade, sent_at timestamptz not null default now(),
+  primary key (kind, ref, player_id)
+);
+alter table push_log enable row level security;
+revoke all on push_log from anon, authenticated;
+
+create or replace function push_subscribe(p_player uuid, p_pin text, p_endpoint text, p_p256dh text, p_auth text, p_kinds text[]) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; ks text[];
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  if not _league_player(p_player) then return _fail('Notifications are for league players.'); end if;
+  if p_endpoint is null or p_endpoint !~ '^https://' or char_length(p_endpoint) > 1000 or coalesce(char_length(p_p256dh), 0) not between 20 and 200 or coalesce(char_length(p_auth), 0) not between 8 and 100 then
+    return _fail('That device did not give a valid push address.');
+  end if;
+  ks := array(select distinct k from unnest(coalesce(p_kinds, '{}')) k where k in ('slot', 'challenge', 'banter', 'deadline'));
+  insert into push_subscriptions (player_id, endpoint, p256dh, auth, kinds) values (p_player, p_endpoint, p_p256dh, p_auth, ks)
+  on conflict (endpoint) do update set player_id = excluded.player_id, p256dh = excluded.p256dh, auth = excluded.auth, kinds = excluded.kinds;
+  -- At most 5 devices per player: the oldest go first.
+  delete from push_subscriptions where id in (select id from push_subscriptions where player_id = p_player order by created_at desc offset 5);
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function push_unsubscribe(p_player uuid, p_pin text, p_endpoint text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text;
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  delete from push_subscriptions where player_id = p_player and endpoint = p_endpoint;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Tells the browser nothing; only says whether this device is still registered, so the page can show the right button.
+create or replace function push_status(p_player uuid, p_pin text, p_endpoint text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; s push_subscriptions%rowtype;
+begin
+  err := _check_pin(p_player, p_pin);
+  if err is not null then return _fail(err); end if;
+  select * into s from push_subscriptions where player_id = p_player and endpoint = p_endpoint;
+  return jsonb_build_object('ok', true, 'on', found, 'kinds', case when found then to_jsonb(s.kinds) else '[]'::jsonb end);
+end $$;
+
+-- Sends a list of messages [{player, kind, title, body, url}] to the edge function. Silent no-op until push_settings is filled in.
+create or replace function _push(p_messages jsonb) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+declare u text; s text;
+begin
+  if p_messages is null or jsonb_array_length(p_messages) = 0 then return; end if;
+  select value into u from push_settings where key = 'url';
+  select value into s from push_settings where key = 'secret';
+  if u is null or s is null then return; end if;
+  perform net.http_post(url := u, headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', s), body := jsonb_build_object('messages', p_messages));
+exception when others then
+  null;
+end $$;
+
+-- ------------------------------------------------------------------ slot starts
+create or replace function _push_slot() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.started_at is not null and old.started_at is null then
+    perform _push((
+      select coalesce(jsonb_agg(jsonb_build_object('player', pl.id, 'kind', 'slot', 'title', 'Slot ' || new.slot_no || ' is up',
+        'body', 'You play ' || (select string_agg(case when he.player_id = pl.id then ap.name else hp.name end, ' and ') from matches m
+                 join entries he on he.id = m.home_entry_id join players hp on hp.id = he.player_id
+                 join entries ae on ae.id = m.away_entry_id join players ap on ap.id = ae.player_id
+                 where m.season_id = new.season_id and m.slot = new.slot_no and pl.id in (he.player_id, ae.player_id)) || '. Get it played.',
+        'url', '/fixtures')), '[]'::jsonb)
+      from players pl where not pl.is_admin and exists (select 1 from push_subscriptions s where s.player_id = pl.id and 'slot' = any(s.kinds))
+        and exists (select 1 from matches m join entries he on he.id = m.home_entry_id join entries ae on ae.id = m.away_entry_id
+                    where m.season_id = new.season_id and m.slot = new.slot_no and pl.id in (he.player_id, ae.player_id))));
+  end if;
+  return null;
+exception when others then
+  return null;
+end $$;
+drop trigger if exists push_slot on slots;
+create trigger push_slot after update on slots for each row execute function _push_slot();
+
+-- ------------------------------------------------------------------ challenges
+create or replace function _push_challenge() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare who text;
+begin
+  if tg_op = 'INSERT' and new.to_id is not null then
+    select name into who from players where id = new.from_id;
+    perform _push(jsonb_build_array(jsonb_build_object('player', new.to_id, 'kind', 'challenge', 'title', who || ' challenged you',
+      'body', coalesce('"' || new.message || '"', 'Accept or decline on the Challenges page.'), 'url', '/challenges')));
+  elsif tg_op = 'UPDATE' and new.status = 'accepted' and old.status = 'open' then
+    select name into who from players where id = new.accepted_by;
+    perform _push(jsonb_build_array(jsonb_build_object('player', new.from_id, 'kind', 'challenge', 'title', who || ' accepted your challenge',
+      'body', 'Go and play it, then log the score.', 'url', '/challenges')));
+  end if;
+  return null;
+exception when others then
+  return null;
+end $$;
+drop trigger if exists push_challenge on challenges;
+create trigger push_challenge after insert or update on challenges for each row execute function _push_challenge();
+
+-- ------------------------------------------------------------------ banter on your match
+create or replace function _push_comment() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare who text; label text;
+begin
+  select name into who from players where id = new.player_id;
+  select hp.name || ' v ' || ap.name into label from matches m
+    join entries he on he.id = m.home_entry_id join players hp on hp.id = he.player_id
+    join entries ae on ae.id = m.away_entry_id join players ap on ap.id = ae.player_id where m.id = new.match_id;
+  perform _push((
+    select coalesce(jsonb_agg(jsonb_build_object('player', e.player_id, 'kind', 'banter', 'title', who || ' on ' || label, 'body', left(new.body, 120), 'url', '/match/' || new.match_id)), '[]'::jsonb)
+    from matches m join entries e on e.id in (m.home_entry_id, m.away_entry_id) where m.id = new.match_id and e.player_id <> new.player_id));
+  return null;
+exception when others then
+  return null;
+end $$;
+drop trigger if exists push_comment on match_comments;
+create trigger push_comment after insert on match_comments for each row execute function _push_comment();
+
+-- ------------------------------------------------------------------ deadline reminders (run hourly by pg_cron)
+-- Two nudges per slot: about a day before, and about three hours before. Only for players who still owe a game.
+create or replace function push_deadline_sweep() returns void
+language plpgsql security definer set search_path = public as $$
+declare w record; part jsonb; msgs jsonb := '[]'::jsonb;
+begin
+  for w in
+    select s.slot_no, s.season_id, s.deadline,
+           case when s.deadline <= now() + interval '3 hours' then 'd3' else 'd24' end as win
+    from slots s
+    where s.deadline > now() and s.deadline <= now() + interval '24 hours'
+  loop
+    part := coalesce((
+      select jsonb_agg(jsonb_build_object('player', pl.id, 'kind', 'deadline',
+        'title', case when w.win = 'd3' then 'Slot ' || w.slot_no || ' deadline in a few hours' else 'Slot ' || w.slot_no || ' deadline tomorrow' end,
+        'body', 'You still owe ' || (select string_agg(case when he.player_id = pl.id then ap.name else hp.name end, ' and ') from matches m
+                  join entries he on he.id = m.home_entry_id join players hp on hp.id = he.player_id
+                  join entries ae on ae.id = m.away_entry_id join players ap on ap.id = ae.player_id
+                  where m.season_id = w.season_id and m.slot = w.slot_no and m.status <> 'final' and pl.id in (he.player_id, ae.player_id)) || '. Play it or it goes down as a 3-0 forfeit.',
+        'url', '/submit'))
+      from players pl
+      where not pl.is_admin
+        and exists (select 1 from push_subscriptions s2 where s2.player_id = pl.id and 'deadline' = any(s2.kinds))
+        and exists (select 1 from matches m join entries he on he.id = m.home_entry_id join entries ae on ae.id = m.away_entry_id
+                    where m.season_id = w.season_id and m.slot = w.slot_no and m.status <> 'final' and pl.id in (he.player_id, ae.player_id))
+        and not exists (select 1 from push_log l where l.kind = w.win and l.ref = w.season_id || ':' || w.slot_no and l.player_id = pl.id)
+    ), '[]'::jsonb);
+    insert into push_log (kind, ref, player_id)
+      select w.win, w.season_id || ':' || w.slot_no, (x ->> 'player')::uuid from jsonb_array_elements(part) x
+      on conflict do nothing;
+    msgs := msgs || part;
+  end loop;
+  perform _push(msgs);
+exception when others then
+  null;
+end $$;
+-- The hourly timer is switched on separately (needs the pg_cron extension):
+--   select cron.schedule('push-deadlines', '0 * * * *', 'select push_deadline_sweep()');
+
+grant execute on function push_subscribe(uuid, text, text, text, text, text[]), push_unsubscribe(uuid, text, text), push_status(uuid, text, text) to anon, authenticated;
+
+-- Internal functions: only the database itself may call them (otherwise anyone could send pushes through _push).
+revoke execute on function _push(jsonb), push_deadline_sweep(), _push_slot(), _push_challenge(), _push_comment() from public, anon, authenticated;
+
+-- The edge function reads its settings and the device list with the service role, so that role needs explicit access.
+grant select on push_settings to service_role;
+grant select, delete on push_subscriptions to service_role;
