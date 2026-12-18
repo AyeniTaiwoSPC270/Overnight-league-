@@ -1,4 +1,4 @@
-// Records the recap voice-over. Reads every finished season from the public database, works out each
+// Records the recap voice-over. Reads every finished season (and the slot recaps of the live one) from the public database, works out each
 // slide's spoken line (the same `say` text the recap uses), and has a text-to-speech service record the
 // lines that have no clip yet. Clips land in public/voice/<hash>.mp3 with a manifest of their lengths.
 //
@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { computeProgress, computeRecap, leagueSlides, recapSlides } from '../src/lib/fun.js'
+import { completeSlots, computeProgress, computeRecap, leagueSlides, recapSlides, slotSlides } from '../src/lib/fun.js'
 import { clipSeconds, hashLine } from '../src/lib/voice.js'
 
 const SUPABASE = process.env.VITE_SUPABASE_URL || 'https://fmssuretmkbmsxllkooa.supabase.co'
@@ -39,14 +39,15 @@ async function history() {
   const [seasons, entries, matches, preds] = await Promise.all([
     get('seasons', 'select=id,name,status,created_at&order=created_at'),
     get('entries', 'select=id,season_id,player:players(id,name)'),
-    get('matches', 'select=id,season_id,match_no,slot,cycle,home_entry_id,away_entry_id,home_goals,away_goals&status=eq.final'),
+    get('matches', 'select=id,season_id,match_no,slot,cycle,home_entry_id,away_entry_id,home_goals,away_goals,status,forfeit'),
     get('predictions', 'select=player_id,match_id,home_goals,away_goals,points,match:matches!inner(season_id)'),
   ])
   const entry = new Map(entries.map((e) => [e.id, e]))
-  return seasons.filter((s) => s.status === 'finished').map((season) => ({
+  return seasons.filter((s) => s.status !== 'upcoming').map((season) => ({
     season,
     players: entries.filter((e) => e.season_id === season.id).map((e) => ({ id: e.player.id, name: e.player.name })),
-    matches: matches.filter((m) => m.season_id === season.id).map((m) => ({ id: m.id, no: m.match_no, slot: m.slot, cycle: m.cycle, home: entry.get(m.home_entry_id).player.id, away: entry.get(m.away_entry_id).player.id, hg: m.home_goals, ag: m.away_goals })),
+    // A saved data file from before this column was read has finals only.
+    all: matches.filter((m) => m.season_id === season.id).map((m) => ({ id: m.id, no: m.match_no, slot: m.slot, cycle: m.cycle, status: m.status ?? 'final', forfeit: m.forfeit ?? null, home: entry.get(m.home_entry_id).player.id, away: entry.get(m.away_entry_id).player.id, hg: m.home_goals, ag: m.away_goals })),
     predictions: preds.filter((x) => x.match.season_id === season.id).map((x) => ({ playerId: x.player_id, matchId: x.match_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
   }))
 }
@@ -55,10 +56,14 @@ async function history() {
 const STYLE = 3 // bump when the tags below change, so every clip is re-recorded
 const TAGS = GROQ ? { blue: '', lime: '[cheerful]', red: '', dark: '' } : { blue: '', lime: '[warmly]', red: '', dark: '' } // kept light on purpose: a natural read, not a performance
 const lines = new Map() // hash -> { text, tone }
-for (const { season, players, matches, predictions } of await history()) {
+for (const { season, players, all: everything, predictions } of await history()) {
+  const matches = everything.filter((m) => m.status === 'final')
   if (!matches.length) continue
-  const progress = computeProgress(players, matches)
-  const all = [...leagueSlides(players, matches, season.name, progress), ...computeRecap(players, matches, predictions).flatMap((rec) => recapSlides(rec, season.name, progress))]
+  const all = completeSlots(everything).flatMap((slot) => slotSlides(players, matches, slot, season.name, predictions))
+  if (season.status === 'finished') {
+    const progress = computeProgress(players, matches)
+    all.push(...leagueSlides(players, matches, season.name, progress), ...computeRecap(players, matches, predictions).flatMap((rec) => recapSlides(rec, season.name, progress)))
+  }
   for (const s of all) if (s.say) lines.set(hashLine(s.say), { text: s.say, tone: s.tone })
 }
 

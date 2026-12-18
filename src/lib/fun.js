@@ -285,3 +285,58 @@ export function playerWrapped(rec, seasonName, progress = null) {
     form: r.form,
   }
 }
+
+/**
+ * A short story for one finished slot: the results, the standout game, Player of the Round, who moved and
+ * who's top. `matches` = every final match of the season; `predictions` = visible predictions (optional).
+ */
+export function slotSlides(players, matches, slot, seasonName, predictions = []) {
+  const games = matches.filter((m) => m.slot === slot).sort((a, b) => a.no - b.no)
+  if (!games.length) return []
+  const name = new Map(players.map((p) => [p.id, p.name]))
+  const before = computeTable(players, matches.filter((m) => m.slot < slot))
+  const after = computeTable(players, matches.filter((m) => m.slot <= slot))
+  const posBefore = new Map(before.map((r) => [r.id, r.pos]))
+  const hadGames = before.some((r) => r.mp > 0)
+  const s = []
+  const add = (key, tone, kicker, big, sub, more = {}) => s.push({ key, tone, kicker, big, sub, ...more })
+  const goals = sum(games.map((m) => m.hg + m.ag))
+
+  add('intro', 'blue', seasonName, `Slot ${slot}`, 'The slot, in a minute', { say: `Slot ${slot} is done. Here's what happened.` })
+  add('results', 'dark', 'Results', pl(goals, 'goal'), `in ${pl(games.length, 'game')}`, {
+    say: `${pl(goals, 'goal')} in ${pl(games.length, 'game')}.`,
+    extra: { type: 'list', items: games.map((m) => `${name.get(m.home)} ${m.hg}–${m.ag} ${name.get(m.away)}`) },
+  })
+  const played = games.filter((m) => !m.forfeit)
+  const big = [...played].sort((a, b) => Math.abs(b.ag - b.hg) - Math.abs(a.ag - a.hg) || (b.hg + b.ag) - (a.hg + a.ag))[0]
+  if (big && Math.abs(big.hg - big.ag) >= 2) {
+    const [w, l] = big.hg > big.ag ? [big.home, big.away] : [big.away, big.home]
+    const [x, y] = [Math.max(big.hg, big.ag), Math.min(big.hg, big.ag)]
+    add('big', 'red', 'Statement win', `${x}–${y}`, `${name.get(w)} over ${name.get(l)}`, { say: `${name.get(w)} beat ${name.get(l)} ${x} to ${y}.` })
+  } else if (played.length && played.every((m) => Math.abs(m.hg - m.ag) <= 1)) {
+    add('big', 'dark', 'Tight one', 'Every game close', 'Nothing won by more than a goal', { say: 'Nothing in it. Every game was decided by a goal or less.' })
+  }
+  const por = computeAwards(players, matches.filter((m) => m.slot <= slot)).playerOfRound?.find((r) => r.slot === slot)
+  if (por) add('por', 'lime', 'Player of the Round', por.name, `${por.value.toFixed(1)} rating in match ${por.matchNo}`, { confetti: true, say: `Player of the Round is ${por.name}.` })
+  if (hadGames) {
+    const mover = after.map((r) => ({ ...r, up: posBefore.get(r.id) - r.pos })).sort((a, b) => b.up - a.up)[0]
+    if (mover?.up >= 2) add('mover', 'blue', 'On the move', mover.name, `Up ${mover.up} places to ${ordinal(mover.pos)}`, { say: `${mover.name} climbed ${mover.up} places, up to ${ordinal(mover.pos)}.` })
+  }
+  const top = after[0], wasTop = before[0]
+  add('table', 'blue', 'The table', top.name, `${top.pts} points at the top`, {
+    say: hadGames && wasTop.id !== top.id ? `${top.name} goes top, with ${top.pts} points.` : `${top.name} is still top, with ${top.pts} points.`,
+    extra: { type: 'table', rows: after.map((r) => ({ pos: r.pos, name: r.name, pts: r.pts, gd: r.gd })) },
+    card: { kind: 'table', data: { season: seasonName, title: `After slot ${slot}`, sub: `${matches.filter((m) => m.slot <= slot).length} matches played`, rows: after } },
+  })
+  const ids = new Set(games.map((m) => m.id))
+  const pts = new Map()
+  for (const x of predictions) if (ids.has(x.matchId) && x.points != null) pts.set(x.playerId, (pts.get(x.playerId) || 0) + x.points)
+  const seer = [...pts.entries()].sort((a, b) => b[1] - a[1])[0]
+  if (seer && seer[1] > 0 && name.get(seer[0])) add('seer', 'dark', 'Best predictor', name.get(seer[0]), `${seer[1]} prediction points this slot`, { say: `${name.get(seer[0])} called it best, with ${pl(seer[1], 'point')}.` })
+  add('outro', 'blue', "That's the slot", `Slot ${slot} done`, 'Share it with the group', { say: `That's slot ${slot}. On to the next one.` })
+  return s
+}
+
+/** Slots where every match has a result, oldest first. */
+export const completeSlots = (matches) => [...new Set(matches.map((m) => m.slot))].sort((a, b) => a - b)
+  .filter((slot) => matches.filter((m) => m.slot === slot).every((m) => m.status === 'final'))

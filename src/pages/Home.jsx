@@ -8,6 +8,9 @@ import { awardRows } from '../lib/awardList.js'
 import { Count, Floaters } from '../components/Motion.jsx'
 import { computeHallOfFame } from '../lib/stats.js'
 import FriendlyList from '../components/FriendlyList.jsx'
+import Recap from '../components/Recap.jsx'
+import { slotSlides } from '../lib/fun.js'
+import { Play } from 'lucide-react'
 
 /** The last few confirmed friendlies. Hidden until there is one, so a quiet week adds nothing to Home. */
 function LatestFriendlies({ data }) {
@@ -124,6 +127,7 @@ function FinishedHome({ data, table, finals, awards, history }) {
 
 export default function Home() {
   const { data, table, finals, awards, nameOf, pendingByMatch, history, error } = useLeague()
+  const [recapSlot, setRecapSlot] = useState(null)
   if (!data || !table) return <Loading error={error} />
   if (data.season.status === 'finished' && table[0]?.mp > 0) return <FinishedHome data={data} table={table} finals={finals} awards={awards} history={history} />
 
@@ -153,7 +157,10 @@ export default function Home() {
             <p className="rc-slam display text-[44px] sm:text-[56px] leading-[1] uppercase" style={{ '--d': '0.3s' }}>{por.name}</p>
             <p className="rc-rise font-semibold" style={{ '--d': '0.9s' }}><Count value={por.value} decimals={1} delay={900} ms={1400} /> rating in match {por.matchNo}</p>
           </div>
-          <Link to={`/share?card=award&award=por-${por.slot}`} className="rc-pop relative display bg-bg text-ink rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center" style={{ '--d': '1.1s' }}>Share card</Link>
+          <div className="relative flex flex-wrap gap-2">
+            <button onClick={() => setRecapSlot(por.slot)} className="rc-pop display bg-bg text-ink rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center gap-2" style={{ '--d': '1.1s' }}><Play size={16} strokeWidth={2} /> Slot {por.slot} recap</button>
+            <Link to={`/share?card=award&award=por-${por.slot}`} className="rc-pop display border-2 border-bg text-bg rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center" style={{ '--d': '1.2s' }}>Share card</Link>
+          </div>
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-3">
@@ -191,6 +198,7 @@ export default function Home() {
           <LatestFriendlies data={data} />
         </div>
       </div>
+      {recapSlot && <Recap slides={slotSlides(data.players, finals, recapSlot, data.season.name, data.predictions)} title={`Slot ${recapSlot}`} seasonName={data.season.name} onClose={() => setRecapSlot(null)} />}
     </>
   )
 }

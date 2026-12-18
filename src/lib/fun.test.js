@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeRecap, computeRivalry, computeBadges, trashTalk, leagueSlides, recapSlides, leagueWrapped, playerWrapped, computeProgress } from './fun.js'
+import { computeRecap, computeRivalry, computeBadges, trashTalk, leagueSlides, recapSlides, leagueWrapped, playerWrapped, computeProgress, slotSlides, completeSlots } from './fun.js'
 import { buildLogs, computeTable } from './stats.js'
 
 const P = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }]
@@ -110,5 +110,27 @@ describe('voice-over lines and the combined card', () => {
     expect(lg.rows).toHaveLength(3)
     const pl = playerWrapped(rec[0], 'Season 9', computeProgress(P, M))
     expect(pl).toMatchObject({ kind: 'player', name: 'A' }); expect(pl.path.length).toBe(2)
+  })
+})
+
+describe('slot recap', () => {
+  const preds = [{ matchId: '3', playerId: 'b', points: 3 }, { matchId: '1', playerId: 'c', points: 3 }]
+  const s = slotSlides(P, M, 2, 'Season 9', preds)
+  it('tells the slot story with short spoken lines', () => {
+    expect(s[0]).toMatchObject({ key: 'intro', big: 'Slot 2' })
+    expect(s.find((x) => x.key === 'results').extra.items).toEqual(['C 2–3 A'])
+    expect(s.find((x) => x.key === 'por').big).toBe('A')
+    expect(s.find((x) => x.key === 'table').say).toContain('still top')
+    // Only slot 2's predictions count.
+    expect(s.find((x) => x.key === 'seer').big).toBe('B')
+    for (const x of [...s, ...slotSlides(P, M, 1, 'Season 9')]) if (x.say) expect(x.say.length).toBeLessThanOrEqual(70)
+  })
+  it('opens on the biggest win and skips forfeits', () => {
+    expect(slotSlides(P, M, 1, 'S').find((x) => x.key === 'big')).toMatchObject({ big: '5–0' })
+    const ff = M.map((m) => (m.id === '1' ? { ...m, forfeit: 'away' } : m))
+    expect(slotSlides(P, ff, 1, 'S').find((x) => x.key === 'big')?.big).not.toBe('5–0')
+  })
+  it('lists complete slots only', () => {
+    expect(completeSlots([{ slot: 1, status: 'final' }, { slot: 2, status: 'final' }, { slot: 2, status: 'scheduled' }])).toEqual([1])
   })
 })
