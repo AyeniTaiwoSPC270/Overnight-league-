@@ -41,6 +41,7 @@ if (!key) throw new Error('Set ELEVENLABS_API_KEY.')
 
 for (const j of todo) {
   const r = await fetch(j.url, { method: 'POST', headers: { 'xi-api-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify(j.body) })
+  if (r.status === 402 && j.kind === 'music') { console.log(`  skipped ${j.file}: the music API needs a paid ElevenLabs plan (the built-in synth music stays).`); continue }
   if (!r.ok) { fs.writeFileSync(manifestPath, JSON.stringify(manifest)); throw new Error(`${j.file} failed (${r.status}): ${await r.text()}`) }
   fs.writeFileSync(path.join(dir, j.file), Buffer.from(await r.arrayBuffer()))
   manifest[j.kind][j.name] = `/audio/${j.file}`

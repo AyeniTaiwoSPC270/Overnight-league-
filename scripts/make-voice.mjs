@@ -2,7 +2,7 @@
 // slide's spoken line (the same `say` text the recap uses), and has a text-to-speech service record the
 // lines that have no clip yet. Clips land in public/voice/<hash>.mp3 with a manifest of their lengths.
 //
-//   ELEVENLABS_API_KEY=... VOICE_ID=... node scripts/make-voice.mjs [--dry] [--max-chars=9000]
+//   ELEVENLABS_API_KEY=... VOICE_ID=... node scripts/make-voice.mjs [--dry] [--max-chars=9000] [--data=tables.json]
 //
 // --dry   list the lines and the character count, record nothing (do this first: every character is billed)
 // A clip is named by the hash of its line, so unchanged lines are never recorded twice. Changing VOICE_ID
@@ -21,7 +21,10 @@ const dry = process.argv.includes('--dry')
 const maxChars = Number((process.argv.find((a) => a.startsWith('--max-chars=')) || '').split('=')[1]) || 9000
 const voiceId = process.env.VOICE_ID
 
+const dataFile = (process.argv.find((a) => a.startsWith('--data=')) || '').split('=')[1] // optional: a saved copy of the four tables, for when the database is not reachable
+const saved = dataFile ? JSON.parse(fs.readFileSync(dataFile, 'utf8')) : null
 const get = async (table, query) => {
+  if (saved) return saved[table]
   const r = await fetch(`${SUPABASE}/rest/v1/${table}?${query}`, { headers: { apikey: ANON } })
   if (!r.ok) throw new Error(`${table}: ${r.status}`)
   return r.json()
