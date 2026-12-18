@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom'
-import { Lock, House, ListOrdered, CalendarDays, Target, LayoutGrid, Users, Swords, BarChart3, Handshake, Trophy, Coins, Flag, Archive, Infinity as AllTimeIcon, Medal, Flame, Crown, Share2, Shield, X, CheckCircle2, AlertTriangle, Inbox } from 'lucide-react'
+import { Lock, House, ListOrdered, CalendarDays, Target, LayoutGrid, Users, Swords, BarChart3, Handshake, Trophy, Coins, Flag, Archive, Infinity as AllTimeIcon, Medal, Flame, Zap, Crown, Share2, Shield, X, CheckCircle2, AlertTriangle, Inbox } from 'lucide-react'
 import { useLeague } from '../lib/League.jsx'
 import { useSiteMotion } from './Motion.jsx'
 
 const ic = { size: 20, strokeWidth: 1.75 }
 
-const NAV = [['/', 'Home'], ['/table', 'Table'], ['/fixtures', 'Fixtures'], ['/players', 'Players'], ['/h2h', 'Head-to-head'], ['/rivalries', 'Rivalries'], ['/stats', 'Stats'], ['/friendlies', 'Friendlies'], ['/awards', 'Awards'], ['/events', 'Events'], ['/predictions', 'Predictions'], ['/bets', 'Bets'], ['/title-race', 'Title race'], ['/seasons', 'Seasons'], ['/all-time', 'All-time'], ['/hall-of-fame', 'Hall of fame'], ['/share', 'Share'], ['/admin', 'Admin']]
+const NAV = [['/', 'Home'], ['/table', 'Table'], ['/fixtures', 'Fixtures'], ['/players', 'Players'], ['/h2h', 'Head-to-head'], ['/rivalries', 'Rivalries'], ['/stats', 'Stats'], ['/friendlies', 'Friendlies'], ['/challenges', 'Challenges'], ['/awards', 'Awards'], ['/events', 'Events'], ['/predictions', 'Predictions'], ['/bets', 'Bets'], ['/title-race', 'Title race'], ['/seasons', 'Seasons'], ['/all-time', 'All-time'], ['/hall-of-fame', 'Hall of fame'], ['/share', 'Share'], ['/admin', 'Admin']]
 
-const ICON = { '/': House, '/table': ListOrdered, '/fixtures': CalendarDays, '/players': Users, '/h2h': Swords, '/rivalries': Flame, '/stats': BarChart3, '/friendlies': Handshake, '/awards': Trophy, '/events': Medal, '/predictions': Target, '/bets': Coins, '/title-race': Flag, '/seasons': Archive, '/all-time': AllTimeIcon, '/hall-of-fame': Crown, '/share': Share2, '/admin': Shield }
+const ICON = { '/': House, '/table': ListOrdered, '/fixtures': CalendarDays, '/players': Users, '/h2h': Swords, '/rivalries': Flame, '/stats': BarChart3, '/friendlies': Handshake, '/challenges': Zap, '/awards': Trophy, '/events': Medal, '/predictions': Target, '/bets': Coins, '/title-race': Flag, '/seasons': Archive, '/all-time': AllTimeIcon, '/hall-of-fame': Crown, '/share': Share2, '/admin': Shield }
 // Phone tab bar: four pages always one tap away, the rest in the More sheet.
 const TABS = [['/', 'Home'], ['/table', 'Table'], ['/fixtures', 'Fixtures'], ['/predictions', 'Predict']]
 const MORE = NAV.filter(([to]) => !TABS.some(([t]) => t === to))

@@ -3,6 +3,7 @@ import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, Loading, PageTitle } from '../components/ui.jsx'
 import OddsChips from '../components/OddsChips.jsx'
 import GameStatsView from '../components/GameStatsView.jsx'
+import Banter from '../components/Banter.jsx'
 import Matchup from '../components/Matchup.jsx'
 
 const ord = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th'}`
@@ -31,6 +32,7 @@ export default function Match() {
         </Card>
         {final && <GameStatsView stats={m.stats} imagePath={m.imagePath} hg={m.hg} ag={m.ag} homeName={nameOf(m.home)} awayName={nameOf(m.away)} />}
         <Matchup aId={m.home} bId={m.away} fixture />
+        <Banter matchId={m.id} />
       </div>
     </>
   )

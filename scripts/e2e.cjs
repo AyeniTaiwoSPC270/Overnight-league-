@@ -31,7 +31,7 @@ const unlock = async (p) => {
 }
 
 flow('every page loads without errors, on phone and desktop', async (b) => {
-  const routes = ['/', '/table', '/fixtures', '/submit', '/players', '/h2h', '/stats', '/friendlies', '/awards', '/predictions', '/bets', '/title-race', '/seasons', '/all-time', '/hall-of-fame', '/share', '/events', '/rivalries', '/admin']
+  const routes = ['/', '/table', '/fixtures', '/submit', '/players', '/h2h', '/stats', '/friendlies', '/awards', '/predictions', '/bets', '/title-race', '/seasons', '/all-time', '/hall-of-fame', '/share', '/events', '/rivalries', '/challenges', '/admin']
   for (const width of [390, 1280]) {
     const p = await b.newPage({ viewport: { width, height: 800 } }); const errs = []
     p.on('pageerror', (e) => errs.push(e.message))
@@ -124,6 +124,38 @@ flow('admin: export downloads a spreadsheet and the log tab opens', async (b) =>
   assert.match(await p.locator('main').innerText(), /awards night/i)
   await p.click('button:has-text("Log")'); await p.waitForTimeout(500)
   assert.match(await p.locator('main').innerText(), /activity log/i)
+  await ctx.close()
+})
+
+flow('banter: a player posts on a match with their PIN, wrong PIN refused, own comment deleted', async (b) => {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage()
+  await p.goto(SITE + '/match/m3'); await p.waitForTimeout(800)
+  await p.fill('textarea', 'Easy win, zero chance.')
+  const sel = p.locator('main select').last(); await sel.selectOption({ index: 1 })
+  await p.fill('input[type=password]', '9999'); await p.click('button:has-text("Post")'); await p.waitForTimeout(400)
+  assert.match(await p.locator('main').innerText(), /wrong pin/i)
+  await p.fill('input[type=password]', '1111'); await p.click('button:has-text("Post")'); await p.waitForTimeout(500)
+  assert.match(await p.locator('main').innerText(), /Easy win, zero chance\./)
+  await p.click('button:has-text("Delete")'); await p.waitForTimeout(500)
+  assert.ok(!/Easy win, zero chance\./.test(await p.locator('main').innerText()), 'own comment deleted')
+  await ctx.close()
+})
+
+flow('challenges: dare, accept, play and it lands in friendlies', async (b) => {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage()
+  p.on('pageerror', (e) => { throw e })
+  await p.goto(SITE + '/challenges'); await p.waitForTimeout(800)
+  const who = p.locator('main select').first(), opts = await who.locator('option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean))
+  await who.selectOption(opts[0]); await p.fill('input[type=password]', '1111')
+  await p.locator('main select').nth(1).selectOption(opts[1])
+  await p.fill('input[maxlength="140"]', 'Loser buys the data.'); await p.click('button:has-text("Send challenge")'); await p.waitForTimeout(500)
+  assert.match(await p.locator('main').innerText(), /waiting for/i)
+  await who.selectOption(opts[1]); await p.waitForTimeout(300)
+  await p.click('button:has-text("Accept")'); await p.waitForTimeout(500)
+  await p.locator('input[aria-label="Your goals"]').fill('3'); await p.locator('input[aria-label="Their goals"]').fill('1')
+  await p.click('button:has-text("Log result")'); await p.waitForTimeout(600)
+  await p.goto(SITE + '/friendlies'); await p.waitForTimeout(900)
+  assert.match(await p.locator('main').innerText(), /3\s*[–-]\s*1/)
   await ctx.close()
 })
 

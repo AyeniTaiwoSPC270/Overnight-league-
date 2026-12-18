@@ -252,7 +252,7 @@ One field style (`inputCls`, `scoreInputCls`), one button family (`btnPrimary`, 
 |---|---|
 | `npm run dev` | Start the site (demo mode with no `.env.local`) |
 | `npm run build` | Production build |
-| `npm test` | Unit tests for the maths: fixtures, stats, ratings, Elo, odds, recaps, reminders, highlights, zip, cup, rivalries, export, digest, awards night |
+| `npm test` | Unit tests for the maths: fixtures, stats, ratings, Elo, odds, recaps, reminders, highlights, zip, cup, rivalries, export, digest, awards night, challenges |
 | `npm run e2e` | Click-through tests of the real flows in a browser (needs Playwright's Chromium). GitHub Actions runs the unit tests, the build and these on every push |
 | `npm run seed` | Regenerate `supabase/seed.sql` after changing `src/lib/fixtures.js` |
 | `npm run voice` | Record recap voice lines ([Recaps](#recaps-voice-and-sound)) |

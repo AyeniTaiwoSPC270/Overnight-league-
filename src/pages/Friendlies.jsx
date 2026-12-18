@@ -30,7 +30,7 @@ export default function Friendlies() {
       <div>
         <PageTitle title="Friendlies" sub="Never counts towards the league" />
         <p className="text-ink-muted -mt-3">Play each other any time. One of you logs the score and it counts straight away. Friendlies never count towards the league, odds or awards.</p>
-        <p className="mt-3"><Link to="/submit?type=friendly" viewTransition className={btnPrimary}>Log a friendly</Link></p>
+        <p className="mt-3 flex flex-wrap gap-2"><Link to="/submit?type=friendly" viewTransition className={btnPrimary}>Log a friendly</Link><Link to="/challenges" viewTransition className={`${btnPrimary} !bg-raised border border-line`}>Challenge someone</Link></p>
       </div>
       <Card title="Friendly table" pad={false}>
         {table.length === 0 || table[0].mp === 0 ? <Empty title="No friendlies yet">Play anyone in the league and log the score. It shows up here straight away.</Empty> : <LeagueTable rows={table} full />}

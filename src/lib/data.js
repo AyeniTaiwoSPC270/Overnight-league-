@@ -44,7 +44,7 @@ function makeSupabaseStore() {
       // The live season if there is one, else the latest (for example right after finishing a season).
       const season = seasons.find((x) => x.status === 'live') ?? seasons[0]
       if (!season) throw new Error('No season found. Did you run seed.sql?')
-      const [entries, matches, subs, slots, preds, cfg, everyone, picks, oddsRows, slipRows, friendlyRows] = await Promise.all([
+      const [entries, matches, subs, slots, preds, cfg, everyone, picks, oddsRows, slipRows, friendlyRows, commentRows, challengeRows] = await Promise.all([
         sb.from('entries').select('id,clubs,player:players(id,name)').eq('season_id', season.id).then(must),
         sb.from('matches').select('*').eq('season_id', season.id).order('match_no').then(must),
         sb.from('submissions').select('*, match:matches!inner(season_id)').eq('match.season_id', season.id).eq('status', 'pending').then(must),
@@ -57,6 +57,9 @@ function makeSupabaseStore() {
         sb.from('bet_slips').select('id,player_id,stake,total_odds,placed_at,legs:bet_legs(match_id,market,pick,odds,line)').eq('season_id', season.id).order('placed_at').then(must),
         // Friendlies are casual games outside the league: read here, but never mixed into matches.
         sb.from('friendlies').select('*').order('created_at', { ascending: false }).then(must),
+        // Banter and challenges are small: the latest of each is plenty (older comments sit on old matches).
+        sb.from('match_comments').select('id,match_id,player_id,body,created_at').order('created_at', { ascending: false }).limit(1000).then(must),
+        sb.from('challenges').select('id,from_id,to_id,message,status,accepted_by,friendly_id,created_at').order('created_at', { ascending: false }).limit(200).then(must),
       ])
       const byEntry = new Map(entries.map((e) => [e.id, e.player.id]))
       return {
@@ -82,6 +85,8 @@ function makeSupabaseStore() {
           predictOwnMatch: (cfg.find((c) => c.key === 'predict_own_match')?.value ?? 'true') === 'true',
           autoApprove: cfg.find((c) => c.key === 'auto_approve')?.value === 'true',
         },
+        comments: commentRows.map((c) => ({ id: c.id, matchId: c.match_id, playerId: c.player_id, body: c.body, createdAt: c.created_at })).reverse(),
+        challenges: challengeRows.map((c) => ({ id: c.id, from: c.from_id, to: c.to_id, message: c.message, status: c.status, acceptedBy: c.accepted_by, friendlyId: c.friendly_id, createdAt: c.created_at })),
         cups: parseCups(cfg.find((c) => c.key === 'cups')?.value),
       }
     },
@@ -108,7 +113,7 @@ function makeSupabaseStore() {
     // Live updates: any change to results, submissions or slots triggers a reload.
     subscribe(onChange) {
       const ch = sb.channel('league')
-      for (const table of ['matches', 'submissions', 'slots', 'predictions', 'title_picks', 'match_odds', 'bet_slips', 'bet_legs', 'friendlies']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
+      for (const table of ['matches', 'submissions', 'slots', 'predictions', 'title_picks', 'match_odds', 'bet_slips', 'bet_legs', 'friendlies', 'match_comments', 'challenges']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
       ch.subscribe()
       return () => sb.removeChannel(ch)
     },
@@ -138,6 +143,14 @@ function makeSupabaseStore() {
     // loser = 'home' | 'away': the player who didn't show loses 0-3.
     forfeit: (matchId, loser, pin) => rpc('admin_forfeit', { p_match: matchId, p_loser: loser, p_admin_pin: pin }),
     // key = 'autoApprove' | 'predictOwnMatch'
+    postComment: (a) => rpc('post_comment', { p_match: a.matchId, p_player: a.playerId, p_pin: a.pin, p_body: a.body }),
+    deleteComment: (a) => rpc('delete_comment', { p_id: a.id, p_player: a.playerId, p_pin: a.pin }),
+    adminDeleteComment: (id, pin) => rpc('admin_delete_comment', { p_id: id, p_admin_pin: pin }),
+    challengeCreate: (a) => rpc('challenge_create', { p_player: a.playerId, p_pin: a.pin, p_to: a.toId || null, p_message: a.message || null }),
+    challengeRespond: (a) => rpc('challenge_respond', { p_id: a.id, p_player: a.playerId, p_pin: a.pin, p_accept: !!a.accept }),
+    challengeCancel: (a) => rpc('challenge_cancel', { p_id: a.id, p_player: a.playerId, p_pin: a.pin }),
+    challengeComplete: (a) => rpc('challenge_complete', { p_id: a.id, p_player: a.playerId, p_pin: a.pin, p_my_goals: a.myGoals, p_their_goals: a.theirGoals }),
+    adminDeleteChallenge: (id, pin) => rpc('admin_delete_challenge', { p_id: id, p_admin_pin: pin }),
     adminAudit: async (pin) => (await rpc('admin_audit', { p_admin_pin: pin, p_limit: 300 })).rows,
     setCups: (cups, pin) => rpc('admin_set_cups', { p_cups: JSON.stringify(cups), p_admin_pin: pin }),
     setConfig: (key, on, pin) => rpc('admin_set_config', { p_key: CONFIG_KEYS[key], p_value: String(!!on), p_admin_pin: pin }),
@@ -199,7 +212,7 @@ function makeDemoStore() {
       season: { id: 'demo', name: 'Season 2', status: 'live' }, players, matches,
       submissions: [{ id: 's1', matchId: 'm25', hg: 2, ag: 1, homeClub: 'Club 1A', awayClub: 'Club 5B', by: 'p1', createdAt: new Date().toISOString() }],
       slots: Array.from({ length: 14 }, (_, i) => ({ slot: i + 1, startedAt: i < 6 ? new Date(2026, 11, i + 1).toISOString() : null })),
-      predictions: [], titlePicks: [], odds: [], slips: [], friendlies: [], myPicks: [], archive: [], extras: [], cups: [], config: { predictOwnMatch: true, autoApprove: false },
+      predictions: [], titlePicks: [], odds: [], slips: [], friendlies: [], myPicks: [], archive: [], extras: [], cups: [], comments: [], challenges: [], config: { predictOwnMatch: true, autoApprove: false },
       seasons: [{ id: 'demo', name: 'Season 2', status: 'live' }],
     }
   }
@@ -227,6 +240,7 @@ function makeDemoStore() {
       const seen = new Map([...state.archive.flatMap((a) => a.players), ...state.players, ...(state.extras || [])].map((p) => [p.id, { id: p.id, name: p.name }]))
       snap.allPlayers = [...seen.values()]
       snap.cups = state.cups || []
+      snap.comments = state.comments || []; snap.challenges = state.challenges || []
       return snap
     },
     async loadHistory() {
@@ -358,6 +372,57 @@ function makeDemoStore() {
       state.friendlies.unshift({ id: `f${Date.now()}`, home: a.playerId, away: a.opponentId, hg: a.myGoals, ag: a.theirGoals, status: 'confirmed', createdAt: new Date().toISOString() })
       save(); return { ok: true }
     },
+    // Banter and challenges in the demo: same rules as the database functions, with the demo player PIN.
+    async postComment(a) {
+      if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      const body = (a.body || '').trim()
+      if (body.length < 1 || body.length > 280) throw new Error('Write between 1 and 280 characters.')
+      state.comments = [...(state.comments || []), { id: `c${Date.now()}${Math.random()}`, matchId: a.matchId, playerId: a.playerId, body, createdAt: new Date().toISOString() }]
+      save(); return { ok: true }
+    },
+    async deleteComment(a) {
+      if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      const c = (state.comments || []).find((x) => x.id === a.id)
+      if (!c || c.playerId !== a.playerId) throw new Error('You can only delete your own comments.')
+      state.comments = state.comments.filter((x) => x.id !== a.id); save(); return { ok: true }
+    },
+    async adminDeleteComment(id, pin) { adminOk(pin); state.comments = (state.comments || []).filter((x) => x.id !== id); save(); return { ok: true } },
+    async challengeCreate(a) {
+      if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      const list = state.challenges || []
+      if (a.toId === a.playerId) throw new Error('Pick another league player, or leave it open to everyone.')
+      if (list.filter((c) => c.from === a.playerId && ['open', 'accepted'].includes(c.status)).length >= 4) throw new Error('You already have 4 challenges going. Wait for one to be played or cancel one.')
+      if (a.toId && list.some((c) => c.from === a.playerId && c.to === a.toId && ['open', 'accepted'].includes(c.status))) throw new Error('You already challenged them.')
+      state.challenges = [{ id: `ch${Date.now()}${Math.random()}`, from: a.playerId, to: a.toId || null, message: (a.message || '').trim().slice(0, 140) || null, status: 'open', acceptedBy: null, friendlyId: null, createdAt: new Date().toISOString() }, ...list]
+      save(); return { ok: true }
+    },
+    async challengeRespond(a) {
+      if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      const c = (state.challenges || []).find((x) => x.id === a.id)
+      if (!c) throw new Error('That challenge is gone.')
+      if (c.status !== 'open') throw new Error('That challenge has already been answered.')
+      if (a.playerId === c.from) throw new Error('You cannot answer your own challenge. Cancel it instead.')
+      if (c.to && c.to !== a.playerId) throw new Error('This challenge is for someone else.')
+      if (!c.to && !a.accept) throw new Error('An open challenge just waits for someone to take it.')
+      Object.assign(c, { status: a.accept ? 'accepted' : 'declined', acceptedBy: a.accept ? a.playerId : null }); save(); return { ok: true }
+    },
+    async challengeCancel(a) {
+      if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      const c = (state.challenges || []).find((x) => x.id === a.id)
+      if (!c || c.from !== a.playerId || !['open', 'accepted'].includes(c.status)) throw new Error('You can only cancel your own challenge while it is open or accepted.')
+      c.status = 'cancelled'; save(); return { ok: true }
+    },
+    async challengeComplete(a) {
+      if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN')
+      const c = (state.challenges || []).find((x) => x.id === a.id)
+      if (!c || c.status !== 'accepted') throw new Error('Only an accepted challenge can be played.')
+      if (![c.from, c.acceptedBy].includes(a.playerId)) throw new Error('Only the two players can log this.')
+      if (![a.myGoals, a.theirGoals].every((g) => Number.isInteger(g) && g >= 0 && g <= 30)) throw new Error('Enter scores between 0 and 30.')
+      const fid = `f${Date.now()}`
+      state.friendlies = [{ id: fid, home: a.playerId, away: a.playerId === c.from ? c.acceptedBy : c.from, hg: a.myGoals, ag: a.theirGoals, status: 'confirmed', createdAt: new Date().toISOString() }, ...(state.friendlies || [])]
+      Object.assign(c, { status: 'played', friendlyId: fid }); save(); return { ok: true }
+    },
+    async adminDeleteChallenge(id, pin) { adminOk(pin); state.challenges = (state.challenges || []).filter((x) => x.id !== id); save(); return { ok: true } },
     async friendlyEdit(id, pin, hg, ag) { adminOk(pin); const f = (state.friendlies || []).find((x) => x.id === id); if (!f) throw new Error('That friendly no longer exists.'); Object.assign(f, { hg, ag }); save(); return { ok: true } },
     async friendlyDelete(id, pin) { adminOk(pin); state.friendlies = (state.friendlies || []).filter((x) => x.id !== id); save(); return { ok: true } },
     async submitScore(a) {
