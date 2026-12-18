@@ -102,6 +102,7 @@ async function record(text, tone) {
       if (/per day|TPD|RPD/i.test(body) || wait > 120) throw Object.assign(new Error('Daily limit reached.'), { stop: true })
       await sleep((wait || 20) * 1000); continue
     }
+    if (r.status >= 500) { await sleep(3000 * (attempt + 1)); continue } // Groq hiccup: wait and try the line again
     if (!r.ok) throw new Error(`Recording failed (${r.status}) on: ${text}\n${await r.text()}`)
     const wav = Buffer.from(await r.arrayBuffer())
     const f = spawnSync('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-ar', '44100', '-ac', '1', '-b:a', '64k', '-f', 'mp3', 'pipe:1'], { input: wav, maxBuffer: 1 << 26 })
