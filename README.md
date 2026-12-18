@@ -28,7 +28,7 @@ Import the repo, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as environ
 
 ## How it works
 
-- Players submit scores with their PIN. Nothing counts until the admin approves it. A new submission for a match replaces the pending one.
+- Players submit scores with their PIN. Nothing counts until the admin approves it, unless the admin switches on **auto mode** (Admin, Approvals): then a score counts the moment it is sent, and the admin fixes a wrong one in Results. A new submission for a match replaces the pending one.
 - All writes go through Postgres functions that check the PIN. PINs are bcrypt-hashed and the browser cannot read the hash. 5 wrong tries locks that account for 15 minutes.
 - Standings, awards, head-to-head and ratings are computed in `src/lib/stats.js` from approved matches only. Nothing is stored, so nothing can drift.
 - The big screen updates live through Supabase Realtime.
@@ -53,10 +53,14 @@ Home, Table, Fixtures, Submit score, Players and profiles, Head-to-head, Awards,
 - **Growing a season:** Admin, Fixtures. Add another cycle (a copy of cycle 1; home and away swap on even cycles), add a custom slot with the pairings you pick (a player once per slot), or remove the last slot if nothing in it has been played.
 - **Seasons:** Admin, Seasons. Finish the current season, add any new players, pick an even number of players and start the next season. Fixtures are generated (circle method) and clubs carry over. Finished seasons stay in the archive.
 - **All-time / Hall of fame:** titles, summed table, combined head-to-head, and each season's champion and award winners.
+- **Power ranking and player cards:** All-time Elo (`src/lib/elo.js`): everyone starts at 1500, beating a stronger player or winning by more earns more. Each player gets a gold, silver or bronze card (overall from Elo, six ratings compared with the league average of 72) on their page and as a Share card.
+- **Deadlines and forfeits:** Admin, Slots sets a deadline per slot; Home and Fixtures count down to it. Admin, Results has "didn't show" buttons for a 3-0 forfeit (shown as FF).
+- **Reminders:** Admin, Reminders has ready messages for the WhatsApp group (the slot's fixtures, who still has to play, the last slot's results). Open WhatsApp fills the text in; pick the group and send.
+- **Slot recaps:** once every game in a slot has a result, Home and Fixtures play a short story of that slot. `npm run voice` records its lines like the season recaps.
 
 ## Updating an existing database
 
-`supabase/schema.sql` is the full install for an empty project. If your project already has the earlier version, apply only what is new (the Phase 2 and 3 block at the end of `schema.sql`, from "Phase 2: predictions stay hidden").
+`supabase/schema.sql` is the full install for an empty project. If your project already has the earlier version, apply only what is new (the Phase 2 and 3 block at the end of `schema.sql`, from "Phase 2: predictions stay hidden"), then each file in `supabase/migrations/` you have not run yet, oldest first.
 
 ## Status
 
