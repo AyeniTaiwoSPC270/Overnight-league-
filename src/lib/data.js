@@ -90,7 +90,7 @@ function makeSupabaseStore() {
       const [seasons, entries, matches, preds] = await Promise.all([
         sb.from('seasons').select('id,name,status,created_at').order('created_at').then(must),
         sb.from('entries').select('id,season_id,player:players(id,name)').then(must),
-        sb.from('matches').select('id,season_id,match_no,slot,cycle,home_entry_id,away_entry_id,home_goals,away_goals,stats,image_path').eq('status', 'final').then(must),
+        sb.from('matches').select('id,season_id,match_no,slot,cycle,home_entry_id,away_entry_id,home_goals,away_goals,stats,image_path,forfeit').eq('status', 'final').then(must),
         sb.from('predictions').select('player_id,match_id,home_goals,away_goals,points,match:matches!inner(season_id)').then(must),
       ])
       const entry = new Map(entries.map((e) => [e.id, e]))
@@ -100,7 +100,7 @@ function makeSupabaseStore() {
           .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
         matches: matches.filter((m) => m.season_id === season.id).map((m) => ({
           id: m.id, no: m.match_no, slot: m.slot, cycle: m.cycle,
-          home: entry.get(m.home_entry_id).player.id, away: entry.get(m.away_entry_id).player.id, hg: m.home_goals, ag: m.away_goals, stats: m.stats, imagePath: m.image_path,
+          home: entry.get(m.home_entry_id).player.id, away: entry.get(m.away_entry_id).player.id, hg: m.home_goals, ag: m.away_goals, stats: m.stats, imagePath: m.image_path, forfeit: m.forfeit ?? null,
         })),
         predictions: preds.filter((x) => x.match.season_id === season.id).map((x) => ({ playerId: x.player_id, matchId: x.match_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
       }))
@@ -138,6 +138,7 @@ function makeSupabaseStore() {
     // loser = 'home' | 'away': the player who didn't show loses 0-3.
     forfeit: (matchId, loser, pin) => rpc('admin_forfeit', { p_match: matchId, p_loser: loser, p_admin_pin: pin }),
     // key = 'autoApprove' | 'predictOwnMatch'
+    adminAudit: async (pin) => (await rpc('admin_audit', { p_admin_pin: pin, p_limit: 300 })).rows,
     setCups: (cups, pin) => rpc('admin_set_cups', { p_cups: JSON.stringify(cups), p_admin_pin: pin }),
     setConfig: (key, on, pin) => rpc('admin_set_config', { p_key: CONFIG_KEYS[key], p_value: String(!!on), p_admin_pin: pin }),
     setSlotDeadline: (seasonId, slot, deadline, pin) => rpc('set_slot_deadline', { p_season: seasonId, p_slot: slot, p_deadline: deadline, p_admin_pin: pin }),
@@ -229,7 +230,7 @@ function makeDemoStore() {
       return snap
     },
     async loadHistory() {
-      const done = (ps, ms) => ms.filter((m) => m.status === 'final').map((m) => ({ id: m.id, no: m.no, slot: m.slot, cycle: m.cycle, home: m.home, away: m.away, hg: m.hg, ag: m.ag, stats: m.stats, imagePath: m.imagePath }))
+      const done = (ps, ms) => ms.filter((m) => m.status === 'final').map((m) => ({ id: m.id, no: m.no, slot: m.slot, cycle: m.cycle, home: m.home, away: m.away, hg: m.hg, ag: m.ag, stats: m.stats, imagePath: m.imagePath, forfeit: m.forfeit ?? null }))
       return [...state.archive, { season: state.season, players: state.players, matches: state.matches }]
         .map((x) => ({ season: x.season, players: x.players.map((p) => ({ id: p.id, name: p.name })), matches: done(x.players, x.matches), predictions: (x.predictions || state.predictions || []).filter((q) => x.matches.some((m) => m.id === q.matchId)) }))
     },
@@ -381,6 +382,8 @@ function makeDemoStore() {
       finalize(matchId, loser === 'home' ? { hg: 0, ag: 3 } : { hg: 3, ag: 0 })
       Object.assign(match(matchId), { forfeit: loser, stats: null, imagePath: null }); dropPending(matchId); save(); return { ok: true }
     },
+    // The demo keeps no log: it is a private sandbox in this browser. The live site records every change in the database.
+    async adminAudit(pin) { adminOk(pin); return [] },
     async setCups(cups, pin) { adminOk(pin); state.cups = structuredClone(cups); save(); return { ok: true } },
     async setConfig(key, on, pin) { adminOk(pin); if (!CONFIG_KEYS[key]) throw new Error('Unknown setting.'); state.config = { ...state.config, [key]: !!on }; save(); return { ok: true } },
     async setSlotDeadline(_s, slot, deadline, pin) { adminOk(pin); const x = state.slots.find((s) => s.slot === slot); if (!x) throw new Error('Slot not found'); x.deadline = deadline; save(); return { ok: true } },

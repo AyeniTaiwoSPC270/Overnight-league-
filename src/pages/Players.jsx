@@ -3,6 +3,7 @@ import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, FormPills, Loading, PageTitle, Streak } from '../components/ui.jsx'
 import { awardRows, f2 } from '../lib/awardList.js'
 import { computeBadges, trashTalk } from '../lib/fun.js'
+import { topRival, verdict } from '../lib/rivals.js'
 import LineChart from '../components/Charts.jsx'
 import { computeProgress } from '../lib/fun.js'
 import PlayerStats from '../components/PlayerStats.jsx'
@@ -70,7 +71,7 @@ function ProgressCards({ id, power, players, finals }) {
 }
 
 function Profile({ id }) {
-  const { data, table, ratings, awards, nameOf, history, power, finals } = useLeague()
+  const { data, table, ratings, awards, nameOf, history, power, finals, rivalries } = useLeague()
   const name = (pid) => data.allPlayers?.find((x) => x.id === pid)?.name ?? nameOf(pid)
   const p = data.players.find((x) => x.id === id)
   const row = table.find((r) => r.id === id)
@@ -117,6 +118,20 @@ function Profile({ id }) {
           {won.length ? won.map((a) => <p key={a.title} className="py-1 border-t border-line first:border-t-0">{a.title} <span className="text-lime text-[13px]">{a.detail}</span></p>) : <p className="text-ink-muted">None yet.</p>}
         </Card>
         <ProgressCards id={id} power={power} players={data.players} finals={finals} />
+        {rivalries && (() => {
+          const r = topRival(rivalries, id)
+          return (
+            <Card title="Biggest rival">
+              {r ? (
+                <>
+                  <Link to={`/h2h?a=${id}&b=${r.opp}`} className="display text-[26px] leading-8 text-brand-bright">{name(r.opp)}</Link>
+                  <p className="mt-1">{r.w}-{r.d}-{r.l} in {r.games} games</p>
+                  <p className="text-ink-muted text-[13px]">Goals {r.gf}-{r.ga}. <Link to="/rivalries" className="text-brand-bright">All rivalries</Link></p>
+                </>
+              ) : <p className="text-ink-muted">No rival yet. A rivalry needs 3 games against the same player.</p>}
+            </Card>
+          )
+        })()}
         {history && <CareerCards history={history} id={id} name={name} />}
         {history && <PlayerStats history={history} friendlies={data.friendlies} id={id} />}
         <Card title="Results" className="lg:col-span-3" pad={false}>

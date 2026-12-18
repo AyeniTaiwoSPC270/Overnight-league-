@@ -4,11 +4,12 @@ import { useLeague } from '../lib/League.jsx'
 import { oddsFromResults } from '../lib/odds.js'
 import { reminderMessages, waLink } from '../lib/reminders.js'
 import { FORMATS, ROUND_NAMES, clearTie, cupChampion, cupTies, newCup, placeholder, scoreTie } from '../lib/cup.js'
+import { playerRows, resultsRows, tableRows, toCsv } from '../lib/exportCsv.js'
 import CupView from '../components/CupView.jsx'
 import GameStatsView from '../components/GameStatsView.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, Notice, PageTitle, Switch, btnDanger, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const TABS = ['Approvals', 'Reminders', 'Results', 'Cup', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons']
+const TABS = ['Approvals', 'Reminders', 'Results', 'Cup', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons', 'Export', 'Log']
 
 // Runs an admin action and shows its error (wrong PIN, lockout...) instead of failing silently.
 function useRun() {
@@ -608,6 +609,71 @@ function CupAdmin() {
   )
 }
 
+function download(filename, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
+  const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+// Spreadsheet downloads (CSV opens in Excel, Google Sheets and Numbers).
+function ExportAdmin() {
+  const { data, table, history } = useLeague()
+  const stamp = new Date().toISOString().slice(0, 10)
+  const items = [
+    ['All results', 'Every finished game of every season, one row each.', () => download(`overnight-results-${stamp}.csv`, toCsv(resultsRows(history))), !history],
+    ['League table', `The ${data.season.name} table as it stands now.`, () => download(`overnight-table-${stamp}.csv`, toCsv(tableRows(table))), false],
+    ['Players', `The ${data.season.name} players and their clubs.`, () => download(`overnight-players-${stamp}.csv`, toCsv(playerRows(data.players))), false],
+  ]
+  return (
+    <Card title="Download as a spreadsheet">
+      <div className="grid gap-3 md:grid-cols-3">
+        {items.map(([title, blurb, go, off]) => (
+          <div key={title} className="border border-line rounded-[6px] p-3 bg-raised flex flex-col gap-2">
+            <p className="display text-[18px]">{title}</p><p className="text-[14px] text-ink-muted flex-1">{blurb}</p>
+            <button className={btnSecondary} disabled={off} onClick={go}>{off ? 'Loading…' : 'Download CSV'}</button>
+          </div>))}
+      </div>
+      <p className="text-[13px] text-ink-muted mt-3">Open the file in Excel or Google Sheets. Nothing leaves your device: the file is built in the browser.</p>
+    </Card>
+  )
+}
+
+const WHEN = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' })
+const AUDIT_LABEL = { submitted: 'Score sent', approved: 'Approved', rejected: 'Rejected', result: 'Result', result_changed: 'Result edited', result_cleared: 'Result removed', forfeit: 'Forfeit', pin_reset: 'PIN reset', renamed: 'Renamed', setting: 'Setting', deadline: 'Deadline', slot: 'Slot' }
+
+// Who changed what, and when. Written by the database itself, so it cannot be skipped by any route.
+function AuditLog() {
+  const { adminPin, actions } = useLeague()
+  const [rows, setRows] = useState(null)
+  const [err, setErr] = useState('')
+  const [only, setOnly] = useState('')
+  const load = () => { setErr(''); actions.adminAudit(adminPin).then(setRows).catch((e) => setErr(e.message)) }
+  useEffect(load, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = (rows || []).filter((r) => !only || r.action === only)
+  return (
+    <Card title="Activity log" right={rows ? `${shown.length} shown` : ''}>
+      <div className="flex flex-wrap gap-2 mb-3">
+        <select aria-label="Filter by type" className={`${inputCls} !w-auto`} value={only} onChange={(e) => setOnly(e.target.value)}>
+          <option value="">All activity</option>{Object.entries(AUDIT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <button className={btnSecondary} onClick={load}>Refresh</button>
+      </div>
+      <Err err={err} />
+      {!rows && !err && <p className="text-ink-muted">Loading…</p>}
+      {rows && shown.length === 0 && <Empty title="Nothing logged yet">Approvals, edits, forfeits, PIN resets and setting changes appear here from now on.</Empty>}
+      <ul className="divide-y divide-line">
+        {shown.map((r) => (
+          <li key={r.id} className="py-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="label shrink-0 w-28">{WHEN.format(new Date(r.at))}</span>
+            <Badge kind={['result_changed', 'result_cleared', 'forfeit', 'rejected'].includes(r.action) ? 'pending' : 'ft'}>{AUDIT_LABEL[r.action] || r.action}</Badge>
+            <span className="min-w-0 flex-1 basis-60">{r.summary}</span>
+          </li>))}
+      </ul>
+      <p className="text-[13px] text-ink-muted mt-3">Only the admin can see this. It records the most recent 300 changes. On the demo site there is no log.</p>
+    </Card>
+  )
+}
+
 export default function Admin() {
   const { data, error } = useLeague()
   const [tab, setTab] = useState('Approvals')
@@ -630,6 +696,8 @@ export default function Admin() {
         {tab === 'Predictions' && <PredictionsAdmin />}
         {tab === 'Fixtures' && <FixturesAdmin />}
         {tab === 'Seasons' && <SeasonsAdmin />}
+        {tab === 'Export' && <ExportAdmin />}
+        {tab === 'Log' && <AuditLog />}
       </AdminGate>
     </>
   )

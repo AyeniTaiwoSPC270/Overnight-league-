@@ -31,7 +31,7 @@ const unlock = async (p) => {
 }
 
 flow('every page loads without errors, on phone and desktop', async (b) => {
-  const routes = ['/', '/table', '/fixtures', '/submit', '/players', '/h2h', '/stats', '/friendlies', '/awards', '/predictions', '/bets', '/title-race', '/seasons', '/all-time', '/hall-of-fame', '/share', '/events', '/admin']
+  const routes = ['/', '/table', '/fixtures', '/submit', '/players', '/h2h', '/stats', '/friendlies', '/awards', '/predictions', '/bets', '/title-race', '/seasons', '/all-time', '/hall-of-fame', '/share', '/events', '/rivalries', '/admin']
   for (const width of [390, 1280]) {
     const p = await b.newPage({ viewport: { width, height: 800 } }); const errs = []
     p.on('pageerror', (e) => errs.push(e.message))
@@ -112,6 +112,17 @@ flow('accessibility basics: page titles, skip link, labelled navigation, profile
   await p.goto(SITE + '/players/p4'); await p.waitForTimeout(800)
   assert.ok(await p.locator('svg[role="img"]').count() >= 2, 'rating and position charts are drawn, with a text label')
   await p.close()
+})
+
+flow('admin: export downloads a spreadsheet and the log tab opens', async (b) => {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true }); const p = await ctx.newPage()
+  await unlock(p)
+  await p.click('button:has-text("Export")'); await p.waitForTimeout(600)
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('button:has-text("Download CSV")').first().click()])
+  assert.match(dl.suggestedFilename(), /^overnight-results-.*\.csv$/)
+  await p.click('button:has-text("Log")'); await p.waitForTimeout(500)
+  assert.match(await p.locator('main').innerText(), /activity log/i)
+  await ctx.close()
 })
 
 flow('events page: admin sets up a cup and it appears', async (b) => {
