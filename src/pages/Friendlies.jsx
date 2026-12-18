@@ -4,24 +4,14 @@ import { useMemo, useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
 import { friendlyGames, friendlyPlayers } from '../lib/friendlies.js'
 import { computeTable } from '../lib/stats.js'
-import { Card, Field, Loading, btnPrimary, inputCls } from '../components/ui.jsx'
+import { Card, Loading, inputCls } from '../components/ui.jsx'
 import LeagueTable from '../components/LeagueTable.jsx'
 import Matchup from '../components/Matchup.jsx'
-import HighlightsUpload from '../components/HighlightsUpload.jsx'
-import { statsMatchScore } from '../lib/highlights.js'
+import FriendlyForm from '../components/FriendlyForm.jsx'
 import FriendlyList from '../components/FriendlyList.jsx'
 
 export default function Friendlies() {
-  const { data, nameOf, actions, error } = useLeague()
-  const [me, setMe] = useState('')
-  const [opp, setOpp] = useState('')
-  const [mine, setMine] = useState('')
-  const [theirs, setTheirs] = useState('')
-  const [pin, setPin] = useState('')
-  const [msg, setMsg] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const [shot, setShot] = useState(null)
-  const [shotKey, setShotKey] = useState(0)
+  const { data, nameOf, error } = useLeague()
   const [a, setA] = useState('')
   const [b, setB] = useState('')
 
@@ -31,22 +21,8 @@ export default function Friendlies() {
   const table = useMemo(() => computeTable(players, games), [players, games])
   if (!data || !nameOf) return <Loading error={error} />
 
-  const everyone = data.allPlayers || []
   const confirmed = (friendlies || []).filter((f) => f.status === 'confirmed')
-  const ready = me && opp && me !== opp && mine !== '' && theirs !== '' && pin
   const pa = a || players[0]?.id || '', pb = b || players.find((p) => p.id !== pa)?.id || ''
-
-  const submit = async (e) => {
-    e.preventDefault(); setBusy(true); setMsg(null)
-    try {
-      const imagePath = shot?.blob ? await actions.uploadHighlight(shot.blob) : null
-      // Stats are stored with the submitter as "home", so they only stay if the typed score still agrees with them.
-      const keep = shot?.stats && statsMatchScore(shot.stats, Number(mine), Number(theirs))
-      await actions.friendlySubmit({ playerId: me, pin, opponentId: opp, myGoals: Number(mine), theirGoals: Number(theirs), stats: keep ? shot.stats : null, imagePath: keep ? imagePath : null })
-      setMsg({ ok: true, text: `Logged. ${nameOf(me)} ${mine}–${theirs} ${nameOf(opp)} is in the friendly table.` })
-      setMine(''); setTheirs(''); setPin(''); setShot(null); setShotKey((k) => k + 1)
-    } catch (err) { setMsg({ ok: false, text: err.message }) } finally { setBusy(false) }
-  }
 
   return (
     <div className="space-y-4">
@@ -55,21 +31,7 @@ export default function Friendlies() {
         <p className="text-ink-muted mt-1">Play each other any time. One of you logs the score and it counts straight away. Friendlies never count towards the league, odds or awards.</p>
       </div>
       <div className="max-w-xl">
-        <Card title="Log a friendly">
-          <form onSubmit={submit} className="space-y-3">
-            <Field label="I am"><select className={inputCls} value={me} onChange={(e) => setMe(e.target.value)}><option value="">Choose…</option>{everyone.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-            <Field label="I played"><select className={inputCls} value={opp} onChange={(e) => setOpp(e.target.value)}><option value="">Choose…</option>{everyone.filter((p) => p.id !== me).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="My goals"><input className={inputCls} type="number" min="0" max="30" inputMode="numeric" value={mine} onChange={(e) => setMine(e.target.value)} /></Field>
-              <Field label="Their goals"><input className={inputCls} type="number" min="0" max="30" inputMode="numeric" value={theirs} onChange={(e) => setTheirs(e.target.value)} /></Field>
-            </div>
-            <Field label="My PIN"><input className={inputCls} type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
-            <HighlightsUpload key={shotKey} playerId={me} pin={pin} uploaderIsHome
-              onResult={(r) => { setShot(r); if (r.hg != null && r.ag != null) { setMine(String(r.hg)); setTheirs(String(r.ag)) } }} onClear={() => setShot(null)} />
-            <button className={btnPrimary} disabled={!ready || busy}>{busy ? 'Logging…' : 'Log friendly'}</button>
-          </form>
-          {msg && <p role="status" className={`mt-3 ${msg.ok ? 'text-lime' : 'text-red-400'}`}>{msg.text}</p>}
-        </Card>
+        <FriendlyForm />
       </div>
       <Card title="Friendly table" pad={false}>
         {table.length === 0 || table[0].mp === 0 ? <p className="p-4 text-ink-muted">No confirmed friendlies yet.</p> : <LeagueTable rows={table} full />}
