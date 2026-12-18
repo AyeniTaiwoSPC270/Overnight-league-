@@ -557,9 +557,9 @@ function drawFact(ctx, W, H, d) {
 // d: { season, title, sub, items: [{ head, body }] }  (story size; on a square it simply gets smaller)
 function drawRules(ctx, W, H, d) {
   const { top, bottom, tall } = frame(ctx, W, H, d.season)
-  text(ctx, d.title.toUpperCase(), 60, top + (tall ? 100 : 72), { font: disp(800)(fit(ctx, d.title.toUpperCase(), disp(800), tall ? 92 : 66, W - 120)), color: C.ink, baseline: 'middle', spacing: 2 })
+  text(ctx, d.title.toUpperCase(), 60, top + (tall ? 100 : 72), { font: disp(800)(fit(ctx, d.title.toUpperCase(), disp(800), tall ? 92 : 66, W - 170)), color: C.ink, baseline: 'middle', spacing: 2 })
   label(ctx, d.sub, 60, top + (tall ? 172 : 130), 'left', tall ? 32 : 28)
-  const listTop = top + (tall ? 232 : 180), avail = bottom - 20 - listTop
+  const listTop = top + (tall ? 232 : 180), avail = bottom - 60 - listTop
   const textX = 60 + (tall ? 28 : 20), maxW = W - 60 - textX
   // Largest body size at which every item fits in the free height.
   let bs = tall ? 40 : 32, layout

@@ -196,7 +196,7 @@ export default function Share() {
       const url = URL.createObjectURL(makeZip(files))
       const a = document.createElement('a'); a.href = url; a.download = 'overnight-league-how-it-works.zip'; a.click()
       setTimeout(() => URL.revokeObjectURL(url), 5000)
-      setMsg('Downloaded the 3 rules cards as a zip.')
+      setMsg('Downloaded the rules cards as a zip.')
     } catch { setMsg('Could not make the zip. Download the cards one at a time.') }
     setZipping(0)
   }
@@ -283,7 +283,7 @@ export default function Share() {
                     {ruleCards(data.players.length).map((r) => <option key={r.id} value={r.id}>{r.tab}</option>)}
                   </select>
                 </Field>
-                <button className={`${btnSecondary} gap-2 mt-3`} onClick={downloadRules} disabled={!!zipping}><Download size={20} strokeWidth={1.75} /> Download all 3 as zip</button>
+                <button className={`${btnSecondary} gap-2 mt-3`} onClick={downloadRules} disabled={!!zipping}><Download size={20} strokeWidth={1.75} /> Download all {ruleCards(data.players.length).length} as zip</button>
               </div>
             )}
             {kind === 'award' && choices.length > 0 && (
