@@ -76,7 +76,7 @@ export function createRecapMusic() {
       const dec = async (url) => { try { return await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer()) } catch { return null } }
       const loaded = { music: {}, sfx: {} }
       await Promise.all(['music', 'sfx'].flatMap((k) => Object.entries(m[k] || {}).map(async ([n, url]) => { const b = await dec(url); if (b) loaded[k][n] = b })))
-      if (Object.keys(loaded.music).length && ctx) { files = loaded; playTrack(tone) }
+      if ((Object.keys(loaded.music).length || Object.keys(loaded.sfx).length) && ctx) { files = loaded; playTrack(tone) }
     } catch { /* no generated audio: keep the synth */ }
   }
   const playTrack = (t) => {
@@ -93,7 +93,7 @@ export function createRecapMusic() {
     const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vol; s.buffer = b; s.connect(g); g.connect(out); s.start()
   }
   const pump = () => {
-    if (files) return // generated music is playing
+    if (files && Object.keys(files.music).length) return // generated music is playing; otherwise the synth carries on
 
     // Keep about half a second of notes queued ahead of the clock.
     while (next < ctx.currentTime + 0.5) { schedule(Math.max(next, ctx.currentTime + 0.02), step); next += STEP; step++ }
@@ -122,7 +122,10 @@ export function createRecapMusic() {
       tone = newTone
       if (!ctx) return
       try {
-        if (files) { playTrack(newTone); effect('whoosh', 0.8); effect('boom', 0.7); if (newTone === 'lime') effect('cheer', 0.6); return }
+        if (files) {
+          playTrack(newTone); effect('whoosh', 0.8); effect('boom', 0.7); if (newTone === 'lime') effect('cheer', 0.6)
+          if (Object.keys(files.sfx).length) return // generated effects replace the synth hit
+        }
         const t = ctx.currentTime + 0.01
         burst(t, 0.5, 0.35, 2500, out); osc('sine', 120, t + 0.25, 0.6, 0.7, out, 38)
       } catch { /* ignore */ }
