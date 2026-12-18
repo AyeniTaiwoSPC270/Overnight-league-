@@ -20,10 +20,14 @@ language sql stable security definer set search_path = public as $$
   where m.id = p_match
 $$;
 
+-- Logging must never get in the way of real work: if it ever fails, the score or setting still saves.
 create or replace function _audit(p_action text, p_summary text) returns void
-language sql security definer set search_path = public as $$
-  insert into audit_log (action, summary) values (p_action, left(p_summary, 300));
-$$;
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into audit_log (action, summary) values (p_action, left(coalesce(p_summary, '(details unavailable)'), 300));
+exception when others then
+  null;
+end $$;
 
 create or replace function _audit_matches() returns trigger
 language plpgsql security definer set search_path = public as $$
