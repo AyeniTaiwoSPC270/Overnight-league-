@@ -15,7 +15,7 @@ import { clipSeconds, hashLine } from '../src/lib/voice.js'
 
 const SUPABASE = process.env.VITE_SUPABASE_URL || 'https://fmssuretmkbmsxllkooa.supabase.co'
 const ANON = process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_G-qsmILJHfYv8Fgqf3pjIA_vugidqqs' // public by design, read-only
-const MODEL = 'eleven_multilingual_v2'
+const MODEL = 'eleven_v3' // the most human-sounding model; takes natural pauses and tone from the punctuation
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'voice')
 const dry = process.argv.includes('--dry')
 const maxChars = Number((process.argv.find((a) => a.startsWith('--max-chars=')) || '').split('=')[1]) || 9000
@@ -71,7 +71,7 @@ for (const [h, text] of todo) {
   const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_64`, {
     method: 'POST',
     headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY || '', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, model_id: MODEL, voice_settings: { stability: 0.5, similarity_boost: 0.8, style: 0.2, use_speaker_boost: true } }),
+    body: JSON.stringify({ text, model_id: MODEL, voice_settings: { stability: 0.5 } }),
   })
   if (!r.ok) { fs.writeFileSync(manifestPath, JSON.stringify(manifest)); throw new Error(`Recording failed (${r.status}) on: ${text}\n${await r.text()}`) }
   const buf = Buffer.from(await r.arrayBuffer())
