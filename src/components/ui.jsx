@@ -13,12 +13,32 @@ const ICON = { '/': House, '/table': ListOrdered, '/fixtures': CalendarDays, '/p
 const TABS = [['/', 'Home'], ['/table', 'Table'], ['/fixtures', 'Fixtures'], ['/predictions', 'Predict']]
 const MORE = NAV.filter(([to]) => !TABS.some(([t]) => t === to))
 
+// The browser tab, history and screen readers all announce the page by its title.
+const TITLES = new Map([...NAV, ['/submit', 'Submit a score'], ['/match', 'Match']])
+function usePageTitle(pathname) {
+  useEffect(() => {
+    const t = TITLES.get('/' + pathname.split('/')[1]) ?? TITLES.get(pathname)
+    document.title = pathname === '/' || !t ? 'Overnight League' : `${t} · Overnight League`
+  }, [pathname])
+}
+function useOnline() {
+  const [on, setOn] = useState(() => navigator.onLine !== false)
+  useEffect(() => {
+    const up = () => setOn(true), down = () => setOn(false)
+    window.addEventListener('online', up); window.addEventListener('offline', down)
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down) }
+  }, [])
+  return on
+}
+
 export function Layout() {
   const { isDemo, adminPin, lockAdmin } = useLeague()
   // Keying the page by its path remounts it on every tab change, so its entrance animation plays again.
   const { pathname } = useLocation()
   const [more, setMore] = useState(false)
   useSiteMotion(pathname)
+  usePageTitle(pathname)
+  const online = useOnline()
   usePressTracker()
   useEffect(() => { setMore(false); window.scrollTo({ top: 0 }) }, [pathname])
   useEffect(() => {
@@ -34,6 +54,8 @@ export function Layout() {
     `mo-nav inline-flex items-center px-3 h-11 text-[15px] tracking-[0.08em] whitespace-nowrap ${isActive ? 'active bg-ink text-brand' : 'text-ink hover:bg-white/10'}`
   return (
     <div className="min-h-screen flex flex-col">
+      <a href="#main" onClick={(e) => { e.preventDefault(); const m = document.getElementById('main'); m?.focus(); m?.scrollIntoView() }} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 display bg-lime text-bg px-4 h-11 inline-flex items-center rounded-[6px]">Skip to content</a>
+      {!online && <p role="status" className="bg-live text-ink text-center text-[14px] py-1.5 px-4">You are offline. What you see may be out of date, and scores cannot be sent until you are back online.</p>}
       <header className="bg-brand [view-transition-name:site-header]">
         <div className="mx-auto max-w-[1280px] px-4 flex items-center justify-between gap-4 h-14">
           <Link to="/" viewTransition className="display text-[24px] leading-none tracking-wide text-ink flex items-center">Overnight League</Link>
@@ -43,7 +65,7 @@ export function Layout() {
           </div>
         </div>
         {/* Desktop and tablet: the full nav strip. Phones use the tab bar at the bottom instead. */}
-        <nav className="hidden sm:block bg-brand border-t border-white/15">
+        <nav aria-label="Pages" className="hidden sm:block bg-brand border-t border-white/15">
           <div className="mx-auto max-w-[1280px] px-2 flex overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)] xl:[mask-image:none]">
             {NAV.map(([to, label]) => (
               <NavLink key={to} to={to} end={to === '/'} viewTransition className={link}>
@@ -53,7 +75,7 @@ export function Layout() {
           </div>
         </nav>
       </header>
-      <main key={pathname.split('/')[1]} className="mo-page flex-1 mx-auto w-full max-w-[1280px] px-4 py-6">
+      <main id="main" tabIndex={-1} key={pathname.split('/')[1]} className="mo-page outline-none flex-1 mx-auto w-full max-w-[1280px] px-4 py-6">
         <Outlet />
       </main>
       <footer className="border-t border-line text-ink-muted text-[13px] pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:pb-4 px-4 text-center">

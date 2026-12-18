@@ -102,6 +102,18 @@ flow('admin: forfeit gives a 3-0 result and undo clears it', async (b) => {
   await ctx.close()
 })
 
+flow('accessibility basics: page titles, skip link, labelled navigation, profile charts', async (b) => {
+  const p = await b.newPage({ viewport: { width: 1280, height: 800 } })
+  await p.goto(SITE + '/table'); await p.waitForTimeout(400)
+  assert.equal(await p.title(), 'Table · Overnight League')
+  await p.keyboard.press('Tab')
+  assert.equal(await p.evaluate(() => document.activeElement?.textContent), 'Skip to content', 'first Tab stop is the skip link')
+  assert.ok(await p.locator('nav[aria-label="Pages"]').count(), 'desktop nav is labelled')
+  await p.goto(SITE + '/players/p4'); await p.waitForTimeout(800)
+  assert.ok(await p.locator('svg[role="img"]').count() >= 2, 'rating and position charts are drawn, with a text label')
+  await p.close()
+})
+
 flow('events page: admin sets up a cup and it appears', async (b) => {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage()
   await unlock(p)

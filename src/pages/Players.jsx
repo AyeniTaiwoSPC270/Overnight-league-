@@ -3,6 +3,8 @@ import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, FormPills, Loading, PageTitle, Streak } from '../components/ui.jsx'
 import { awardRows, f2 } from '../lib/awardList.js'
 import { computeBadges, trashTalk } from '../lib/fun.js'
+import LineChart from '../components/Charts.jsx'
+import { computeProgress } from '../lib/fun.js'
 import PlayerStats from '../components/PlayerStats.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
 import { allGames, careerOf, formOf, goalTrends, playerGames, recordVsAll } from '../lib/matchStats.js'
@@ -44,8 +46,31 @@ function CareerCards({ history, id, name }) {
   )
 }
 
+// Rating after every slot across all seasons, and league position slot by slot this season.
+function ProgressCards({ id, power, players, finals }) {
+  const series = power?.rows.find((r) => r.id === id)?.series ?? []
+  const breaks = series.map((x, i) => (i && x.season !== series[i - 1].season ? { at: i, label: x.season } : null)).filter(Boolean)
+  const frames = computeProgress(players, finals).frames
+  const pos = frames.map((f) => ({ label: `Slot ${f.slot}`, y: f.rows.find((r) => r.id === id)?.pos })).filter((x) => x.y)
+  const last = series[series.length - 1], first = series[0]
+  return (
+    <>
+      <Card title="Rating over time" className="lg:col-span-2">
+        <LineChart points={series.map((x) => ({ label: `${x.season}, slot ${x.slot}`, y: x.elo }))} breaks={breaks}
+          summary={last ? `Rating went from ${first.elo} to ${last.elo} over ${series.length} slots.` : 'No rating yet.'} />
+        <p className="text-[13px] text-ink-muted mt-2">Power-ranking rating after each slot, across every season. Everyone starts on 1500.</p>
+      </Card>
+      <Card title="League position">
+        <LineChart narrow points={pos} invert ticks={[1, 4, 8]} format={(v) => `${v}${v === 1 ? 'st' : v === 2 ? 'nd' : v === 3 ? 'rd' : 'th'}`}
+          summary={pos.length ? `Position after each slot, now ${pos[pos.length - 1].y}.` : 'No positions yet.'} />
+        <p className="text-[13px] text-ink-muted mt-2">Where they sat in the table after each slot this season.</p>
+      </Card>
+    </>
+  )
+}
+
 function Profile({ id }) {
-  const { data, table, ratings, awards, nameOf, history, power } = useLeague()
+  const { data, table, ratings, awards, nameOf, history, power, finals } = useLeague()
   const name = (pid) => data.allPlayers?.find((x) => x.id === pid)?.name ?? nameOf(pid)
   const p = data.players.find((x) => x.id === id)
   const row = table.find((r) => r.id === id)
@@ -91,6 +116,7 @@ function Profile({ id }) {
         <Card title="Awards won">
           {won.length ? won.map((a) => <p key={a.title} className="py-1 border-t border-line first:border-t-0">{a.title} <span className="text-lime text-[13px]">{a.detail}</span></p>) : <p className="text-ink-muted">None yet.</p>}
         </Card>
+        <ProgressCards id={id} power={power} players={data.players} finals={finals} />
         {history && <CareerCards history={history} id={id} name={name} />}
         {history && <PlayerStats history={history} friendlies={data.friendlies} id={id} />}
         <Card title="Results" className="lg:col-span-3" pad={false}>

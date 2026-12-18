@@ -45,3 +45,17 @@ describe('player cards', () => {
     expect(c.get('z')).toMatchObject({ ovr: null, tier: 'none', attrs: [] })
   })
 })
+
+describe('rating series', () => {
+  it('records the rating after each slot a player played, across seasons, ending on their current rating', () => {
+    const season = (id, name, matches) => ({ season: { id, name }, players: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], matches })
+    const rows = computeElo([
+      season('s1', 'Season 1', [{ no: 1, slot: 1, home: 'a', away: 'b', hg: 2, ag: 0 }, { no: 2, slot: 2, home: 'b', away: 'a', hg: 1, ag: 1 }]),
+      season('s2', 'Season 2', [{ no: 1, slot: 1, home: 'a', away: 'b', hg: 0, ag: 1 }]),
+    ])
+    const a = rows.find((r) => r.id === 'a')
+    expect(a.series.map((x) => [x.season, x.slot])).toEqual([['Season 1', 1], ['Season 1', 2], ['Season 2', 1]])
+    expect(a.series.at(-1).elo).toBe(a.elo)
+    expect(a.series[0].elo).toBeGreaterThan(1500)
+  })
+})

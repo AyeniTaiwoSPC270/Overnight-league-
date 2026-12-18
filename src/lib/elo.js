@@ -37,13 +37,23 @@ export function computeElo(history) {
       const key = `${season.id}:${m.slot}`
       for (const [id, d] of [[m.home, delta], [m.away, -delta]]) {
         r.set(id, r.get(id) + d); peak.set(id, Math.max(peak.get(id), r.get(id))); games.set(id, games.get(id) + 1)
-        log.get(id).push({ key, d })
+        log.get(id).push({ key, d, season: season.name, slot: m.slot })
       }
       lastKey = key
     }
   }
+  // Rating after each slot a player played, across seasons, for the progress chart.
+  const seriesOf = (id) => {
+    const out = []; let elo = ELO_START
+    for (const x of log.get(id)) {
+      elo += x.d
+      if (out.length && out[out.length - 1].key === x.key) out[out.length - 1].elo = Math.round(elo)
+      else out.push({ key: x.key, season: x.season, slot: x.slot, elo: Math.round(elo) })
+    }
+    return out
+  }
   return [...r.keys()].map((id) => ({
-    id, name: name.get(id), elo: Math.round(r.get(id)), peak: Math.round(peak.get(id)), games: games.get(id),
+    id, name: name.get(id), series: seriesOf(id), elo: Math.round(r.get(id)), peak: Math.round(peak.get(id)), games: games.get(id),
     change: Math.round(log.get(id).filter((x) => x.key === lastKey).reduce((t, x) => t + x.d, 0)) || 0,
   })).sort((x, y) => y.elo - x.elo || x.name.localeCompare(y.name)).map((row, i) => ({ ...row, rank: i + 1 }))
 }
