@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "voice": "NODE_USE_ENV_PROXY=1 node scripts/make-voice.mjs",
+    "voices": "NODE_USE_ENV_PROXY=1 node scripts/find-voices.mjs",
+    "audio": "NODE_USE_ENV_PROXY=1 node scripts/make-audio.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",

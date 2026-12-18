@@ -44,34 +44,37 @@ async function history() {
   }))
 }
 
-const lines = new Map() // hash -> text
+// v3 reads [tags] as acting directions. The tag comes from the slide colour; the hash is of the plain line.
+const STYLE = 2 // bump when the tags below change, so every clip is re-recorded
+const TAGS = { blue: '[warmly]', lime: '[excited]', red: '[sighs]', dark: '[playfully]' }
+const lines = new Map() // hash -> { text, tone }
 for (const { season, players, matches, predictions } of await history()) {
   if (!matches.length) continue
   const progress = computeProgress(players, matches)
   const all = [...leagueSlides(players, matches, season.name, progress), ...computeRecap(players, matches, predictions).flatMap((rec) => recapSlides(rec, season.name, progress))]
-  for (const s of all) if (s.say) lines.set(hashLine(s.say), s.say)
+  for (const s of all) if (s.say) lines.set(hashLine(s.say), { text: s.say, tone: s.tone })
 }
 
 fs.mkdirSync(dir, { recursive: true })
 const manifestPath = path.join(dir, 'manifest.json')
-let manifest = { voice: voiceId, model: MODEL, clips: {} }
+let manifest = { voice: voiceId, model: MODEL, style: STYLE, clips: {} }
 if (fs.existsSync(manifestPath)) {
   const old = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
-  if (old.voice === voiceId && old.model === MODEL) manifest = old
+  if (old.voice === voiceId && old.model === MODEL && old.style === STYLE) manifest = old
   else console.log('Different voice or model from the saved clips: recording everything again.')
 }
 const todo = [...lines].filter(([h]) => !manifest.clips[h] || !fs.existsSync(path.join(dir, `${h}.mp3`)))
-const chars = todo.reduce((t, [, text]) => t + text.length, 0)
+const chars = todo.reduce((t, [, l]) => t + l.text.length + (TAGS[l.tone] || '').length + 1, 0)
 console.log(`${lines.size} lines, ${todo.length} to record, ${chars} characters.`)
-if (dry) { for (const [, text] of todo) console.log('  ' + text); process.exit(0) }
+if (dry) { for (const [, l] of todo) console.log('  ' + l.text); process.exit(0) }
 if (!voiceId) throw new Error('Set VOICE_ID.')
 if (chars > maxChars) throw new Error(`${chars} characters is over --max-chars=${maxChars}. Nothing was recorded.`)
 
-for (const [h, text] of todo) {
+for (const [h, { text, tone }] of todo) {
   const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_64`, {
     method: 'POST',
     headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY || '', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, model_id: MODEL, voice_settings: { stability: 0.5 } }),
+    body: JSON.stringify({ text: `${TAGS[tone] || ''} ${text}`.trim(), model_id: MODEL, voice_settings: { stability: 0.5 } }),
   })
   if (!r.ok) { fs.writeFileSync(manifestPath, JSON.stringify(manifest)); throw new Error(`Recording failed (${r.status}) on: ${text}\n${await r.text()}`) }
   const buf = Buffer.from(await r.arrayBuffer())

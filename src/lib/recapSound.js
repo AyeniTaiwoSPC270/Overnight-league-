@@ -1,4 +1,7 @@
-// The recap soundtrack, synthesised in the browser with the Web Audio API: no audio files, nothing to license.
+// The recap soundtrack. When public/audio/ holds the ElevenLabs music and effects (scripts/make-audio.mjs) those
+// play: one looping track per slide colour, crossfaded, with whoosh/boom/cheer effects. When it does not, the
+// built-in synth below plays instead, so the page works with no files at all.
+// The synth: the Web Audio API, no audio files, nothing to license.
 // A 122 BPM loop (kick, offbeat hats, clap, a bass line and a little arpeggio over four chords) that gets
 // louder or darker with the colour of the slide, plus a whoosh-and-boom on every slide change.
 // Browsers keep audio silent until a tap, so start() is called from the recap's open click, and every
@@ -32,6 +35,7 @@ export function patternFor(tone) {
 
 export function createRecapMusic() {
   let ctx = null, master = null, out = null, timer = null, step = 0, next = 0, tone = 'blue', ducked = false, muted = false, streamDest = null
+  let loading = false, files = null, track = null // files: { music: {tone: AudioBuffer}, sfx: {name: AudioBuffer} } once loaded; track: the playing loop
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)
 
   const noise = () => {
@@ -65,7 +69,32 @@ export function createRecapMusic() {
     if (p.arp(k)) osc('triangle', midi(c.arp[(k / 2) % 4 | 0] + (k >= 8 ? 12 : 0)), t, STEP * 1.6, 0.14, bus)
     setTimeout(() => { try { bus.disconnect(); lp.disconnect() } catch { /* already gone */ } }, (t - ctx.currentTime + 1) * 1000)
   }
+  // Fetch and decode the generated music and effects. Anything that fails just stays on the synth.
+  const loadFiles = async () => {
+    try {
+      const m = await (await fetch('/audio/manifest.json')).json()
+      const dec = async (url) => { try { return await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer()) } catch { return null } }
+      const loaded = { music: {}, sfx: {} }
+      await Promise.all(['music', 'sfx'].flatMap((k) => Object.entries(m[k] || {}).map(async ([n, url]) => { const b = await dec(url); if (b) loaded[k][n] = b })))
+      if (Object.keys(loaded.music).length && ctx) { files = loaded; playTrack(tone) }
+    } catch { /* no generated audio: keep the synth */ }
+  }
+  const playTrack = (t) => {
+    const buf = files?.music[t] || files?.music.blue || Object.values(files?.music || {})[0]
+    if (!buf || !ctx || track?.buf === buf) return
+    const now = ctx.currentTime, src = ctx.createBufferSource(), g = ctx.createGain()
+    src.buffer = buf; src.loop = true; g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(1, now + 0.9)
+    src.connect(g); g.connect(out); src.start(now)
+    if (track) { const old = track; old.g.gain.cancelScheduledValues(now); old.g.gain.setValueAtTime(old.g.gain.value, now); old.g.gain.linearRampToValueAtTime(0.0001, now + 0.9); old.src.stop(now + 1) }
+    track = { src, g, buf }
+  }
+  const effect = (name, vol = 1) => {
+    const b = files?.sfx[name]; if (!b) return
+    const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vol; s.buffer = b; s.connect(g); g.connect(out); s.start()
+  }
   const pump = () => {
+    if (files) return // generated music is playing
+
     // Keep about half a second of notes queued ahead of the clock.
     while (next < ctx.currentTime + 0.5) { schedule(Math.max(next, ctx.currentTime + 0.02), step); next += STEP; step++ }
   }
@@ -82,16 +111,18 @@ export function createRecapMusic() {
           out = ctx.createGain(); out.connect(master)
         }
         await ctx.resume()
+        if (!files && !loading) { loading = true; loadFiles() }
         if (!timer) { next = ctx.currentTime + 0.1; timer = setInterval(pump, 100) }
         return true
       } catch { return false }
     },
-    stop() { try { clearInterval(timer); timer = null; ctx?.close(); ctx = null } catch { /* ignore */ } },
+    stop() { try { clearInterval(timer); timer = null; ctx?.close(); ctx = null; files = null; track = null; loading = false } catch { /* ignore */ } },
     /** Change the colour of the music (and play the slide-change hit). */
     slide(newTone) {
       tone = newTone
       if (!ctx) return
       try {
+        if (files) { playTrack(newTone); effect('whoosh', 0.8); effect('boom', 0.7); if (newTone === 'lime') effect('cheer', 0.6); return }
         const t = ctx.currentTime + 0.01
         burst(t, 0.5, 0.35, 2500, out); osc('sine', 120, t + 0.25, 0.6, 0.7, out, 38)
       } catch { /* ignore */ }
