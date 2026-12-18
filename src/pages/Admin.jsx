@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { oddsFromResults } from '../lib/odds.js'
+import { reminderMessages, waLink } from '../lib/reminders.js'
 import GameStatsView from '../components/GameStatsView.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, Notice, PageTitle, Switch, btnDanger, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const TABS = ['Approvals', 'Results', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons']
+const TABS = ['Approvals', 'Reminders', 'Results', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons']
 
 // Runs an admin action and shows its error (wrong PIN, lockout...) instead of failing silently.
 function useRun() {
@@ -71,6 +72,29 @@ function Approvals() {
           </Card>
         )
       })}
+    </div>
+  )
+}
+
+// Ready-made messages for the WhatsApp group: open WhatsApp with the text filled in, or copy it.
+function Reminders() {
+  const { data, table, nameOf } = useLeague()
+  const [copied, setCopied] = useState('')
+  const msgs = reminderMessages({ data, table, nameOf, url: window.location.origin })
+  if (!msgs.length) return <Card><Empty title="Nothing to send">No slots to remind anyone about.</Empty></Card>
+  const copy = async (m) => { try { await navigator.clipboard.writeText(m.text); setCopied(m.id); setTimeout(() => setCopied(''), 2000) } catch { /* no clipboard */ } }
+  return (
+    <div className="grid gap-4 lg:grid-cols-2" data-mo-list>
+      {msgs.map((m) => (
+        <Card key={m.id} title={m.title}>
+          <pre className="whitespace-pre-wrap font-sans text-[14px] bg-raised border border-line rounded-[6px] p-3 mb-3">{m.text}</pre>
+          <div className="flex flex-wrap gap-2">
+            <a className={btnPrimary} href={waLink(m.text)} target="_blank" rel="noreferrer">Open WhatsApp</a>
+            <button className={btnSecondary} onClick={() => copy(m)}>{copied === m.id ? 'Copied' : 'Copy'}</button>
+          </div>
+        </Card>
+      ))}
+      <p className="text-[13px] text-ink-muted lg:col-span-2">WhatsApp opens with the message filled in; pick the league group and send. Set a slot deadline in the Slots tab and it shows up here.</p>
     </div>
   )
 }
@@ -497,6 +521,7 @@ export default function Admin() {
           {TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`display px-4 h-11 rounded-[2px] tracking-[0.08em] ${tab === t ? 'bg-brand text-ink' : 'bg-raised text-ink-muted'}`}>{t}</button>)}
         </div>
         {tab === 'Approvals' && <Approvals />}
+        {tab === 'Reminders' && <Reminders />}
         {tab === 'Results' && <Results />}
         {tab === 'Friendlies' && <FriendliesAdmin />}
         {tab === 'Players' && <div className="grid gap-4 lg:grid-cols-2">{data.players.map((p) => <PlayerRow key={p.id + p.name} p={p} />)}</div>}
