@@ -41,7 +41,7 @@ export function LeagueProvider({ children }) {
     return {
       pastForOdds,
       finals, table,
-      ratings: computeRatings(players, finals, table),
+      ratings: computeRatings(players, finals),
       awards: computeAwards(players, finals),
       h2h: computeH2H(players, finals),
       titleRace: computeTitleRace(table, data.matches),

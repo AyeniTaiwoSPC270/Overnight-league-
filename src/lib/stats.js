@@ -140,16 +140,29 @@ export function computeTable(players, matches) {
   return out.map(({ _i, ...r }, idx) => ({ ...r, pos: idx + 1 }))
 }
 
-/** Match ratings (base and opponent-adjusted) for every finished game of every player. */
-export function computeRatings(players, matches, table = computeTable(players, matches)) {
+/** Strength is shrunk toward zero until a player has played a few games, so one early result can't make them look like the best (or worst) in the league. */
+export const STRENGTH_SHRINK_GAMES = 3
+
+/**
+ * Match ratings (base and opponent-adjusted) for every finished game of every player.
+ * The opponent's strength is judged from the table going INTO that slot (games from earlier slots only),
+ * so a rating, and the Player of the Round it decides, never changes once the slot is played.
+ */
+export function computeRatings(players, matches) {
   const logs = buildLogs(players, matches)
-  const comp = new Map(table.map((r) => [r.id, r.composite]))
-  const avg = players.length ? sum(players.map((p) => comp.get(p.id) ?? 0)) / players.length : 0
+  const strengthBefore = new Map() // slot -> Map(playerId -> strength)
+  for (const slot of new Set(matches.map((m) => m.slot))) {
+    const before = computeTable(players, matches.filter((m) => m.slot < slot))
+    const str = new Map(before.map((r) => [r.id, r.mp ? (r.composite * r.mp) / (r.mp + STRENGTH_SHRINK_GAMES) : 0]))
+    const avg = players.length ? sum(players.map((p) => str.get(p.id) ?? 0)) / players.length : 0
+    strengthBefore.set(slot, { str, avg })
+  }
   const out = new Map()
   for (const p of players) {
     const list = logs.get(p.id).map((g) => {
       const base = clamp(1, 10, 6 + (g.res === 'W' ? 2 : g.res === 'D' ? 0.5 : -1) + 0.3 * g.gf - 0.2 * g.ga + (g.ga === 0 ? 0.5 : 0))
-      const mult = clamp(0.7, 1.3, 1 + 0.15 * ((comp.get(g.opp) ?? 0) - avg))
+      const { str, avg } = strengthBefore.get(g.slot)
+      const mult = clamp(0.7, 1.3, 1 + 0.15 * ((str.get(g.opp) ?? 0) - avg))
       return { ...g, base, adj: clamp(1, 10, base * mult) }
     })
     out.set(p.id, list)
@@ -189,7 +202,7 @@ function leader(items, value, qualifies = () => true) {
 /** All awards (handoff section 7). Each is { player, value } or null / a list. */
 export function computeAwards(players, matches) {
   const table = computeTable(players, matches)
-  const ratings = computeRatings(players, matches, table)
+  const ratings = computeRatings(players, matches)
   const name = new Map(players.map((p) => [p.id, p.name]))
   // Table rows in listing order so "ties go to whoever is listed first" holds.
   const listed = players.map((p) => table.find((r) => r.id === p.id))

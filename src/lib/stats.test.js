@@ -102,12 +102,24 @@ describe('ratings', () => {
     expect(computeRatings(P, [m('a', 'b', 0, 30)]).get('a')[0].base).toBe(1)
   })
   it('beating a stronger opponent rates higher than beating a weaker one', () => {
-    // b is strong (beats c and d), c is weak. a beats each 1-0 later.
-    const ms = [m('b', 'c', 3, 0), m('b', 'd', 3, 0), m('a', 'b', 1, 0), m('a', 'c', 1, 0)]
+    // b is strong (beats c and d in earlier slots), c is weak. a beats each 1-0 later.
+    const ms = [m('b', 'c', 3, 0, 1), m('b', 'd', 3, 0, 2), m('a', 'b', 1, 0, 3), m('a', 'c', 1, 0, 3)]
     const r = computeRatings(P, ms).get('a')
     const vsB = r.find((g) => g.opp === 'b'), vsC = r.find((g) => g.opp === 'c')
     expect(vsB.base).toBeCloseTo(vsC.base)
     expect(vsB.adj).toBeGreaterThan(vsC.adj)
+  })
+  it('judges the opponent by the table going into the slot, so a rating never changes later', () => {
+    const early = [m('a', 'b', 2, 1, 1), m('c', 'd', 0, 0, 1)]
+    const later = [...early, m('b', 'c', 5, 0, 2), m('b', 'd', 5, 0, 3)]
+    const r1 = computeRatings(P, early).get('a')[0], r2 = computeRatings(P, later).get('a')[0]
+    expect(r2.adj).toBeCloseTo(r1.adj)
+    // Nobody has played before slot 1, so nothing is adjusted there.
+    expect(r1.adj).toBeCloseTo(r1.base)
+  })
+  it('a loss can never beat a win to Player of the Round in slot 1', () => {
+    const aw = computeAwards(P, [m('a', 'b', 9, 7, 1), m('c', 'd', 3, 2, 1)])
+    expect(['a', 'c']).toContain(aw.playerOfRound[0].id)
   })
   it('multiplier is capped at 1.3 / 0.7', () => {
     const ms = [m('a', 'b', 1, 0)]

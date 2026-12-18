@@ -52,7 +52,7 @@ export function ruleCards(n, { autoApprove = false } = {}) {
     {
       id: 'awards', tab: 'Awards', title: 'How awards are decided', sub: 'Player of the Round, Cycle and more',
       items: [
-        { head: 'Player of the Round', body: 'One winner per slot: the best single match, by rating. A rating starts at 6, then +2 for a win, +0.5 for a draw, -1 for a loss, +0.3 per goal scored, -0.2 per goal conceded, +0.5 for a clean sheet. Strong opponents count for up to 30% more. Range 1 to 10.' },
+        { head: 'Player of the Round', body: 'One winner per slot: the best single match, by rating. A rating starts at 6, then +2 for a win, +0.5 for a draw, -1 for a loss, +0.3 per goal scored, -0.2 per goal conceded, +0.5 for a clean sheet. Beating an opponent in form going into the slot counts for up to 30% more. Range 1 to 10.' },
         { head: 'Player of the Cycle', body: `Best form over one cycle, using only that cycle's games: points per game plus ${COMPOSITE_GD_WEIGHT} times goal difference per game.` },
         { head: 'Player of the Tournament', body: 'The same measure over the whole season.' },
         { head: 'Golden Boot and Golden Glove', body: `Boot: most goals scored. Glove: fewest goals conceded per game, once you have played ${MIN_GAMES_GOLDEN_GLOVE} games.` },
