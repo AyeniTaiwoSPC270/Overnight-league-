@@ -3,6 +3,7 @@ import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, FormPills, Loading, PageTitle, Streak } from '../components/ui.jsx'
 import { awardRows, f2 } from '../lib/awardList.js'
 import { computeBadges, trashTalk } from '../lib/fun.js'
+import PlayerStats from '../components/PlayerStats.jsx'
 import { allGames, careerOf, formOf, goalTrends, playerGames, recordVsAll } from '../lib/matchStats.js'
 
 function Stat({ label, value }) {
@@ -85,6 +86,7 @@ function Profile({ id }) {
           {won.length ? won.map((a) => <p key={a.title} className="py-1 border-t border-line first:border-t-0">{a.title} <span className="text-lime text-[13px]">{a.detail}</span></p>) : <p className="text-ink-muted">None yet.</p>}
         </Card>
         {history && <CareerCards history={history} id={id} name={name} />}
+        {history && <PlayerStats history={history} friendlies={data.friendlies} id={id} />}
         <Card title="Results" className="lg:col-span-3" pad={false}>
           {log.length === 0 ? <p className="p-4 text-ink-muted">No matches played.</p> : (
             <div className="overflow-x-auto"><table className="w-full min-w-[480px]">

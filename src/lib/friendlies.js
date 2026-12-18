@@ -8,7 +8,7 @@ export function friendlyGames(friendlies) {
     .filter((f) => f.status === 'confirmed')
     .slice()
     .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
-    .map((f, i) => ({ id: f.id, no: i + 1, slot: 1, cycle: 1, home: f.home, away: f.away, hg: f.hg, ag: f.ag, seasonId: 'friendly', seasonName: 'Friendly', seasonIdx: 0 }))
+    .map((f, i) => ({ id: f.id, no: i + 1, slot: 1, cycle: 1, home: f.home, away: f.away, hg: f.hg, ag: f.ag, stats: f.stats, imagePath: f.imagePath, seasonId: 'friendly', seasonName: 'Friendly', seasonIdx: 0 }))
 }
 
 /** Only the players who have played a confirmed friendly appear in the friendly table. */

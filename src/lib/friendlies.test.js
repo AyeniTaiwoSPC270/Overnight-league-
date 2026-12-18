@@ -11,6 +11,10 @@ describe('friendlies', () => {
   it('counts only confirmed games, oldest first', () => {
     expect(friendlyGames(F).map((g) => g.id)).toEqual(['c', 'a'])
   })
+  it('carries the screenshot stats onto the game', () => {
+    const g = friendlyGames([{ ...F[0], stats: { goals: [], home: { shots: 3 }, away: {} } }])
+    expect(g[0].stats.home.shots).toBe(3)
+  })
   it('feeds the league table maths without a league match', () => {
     const players = [{ id: 'p1', name: 'A' }, { id: 'p2', name: 'B' }]
     const rows = computeTable(players, friendlyGames(F))
