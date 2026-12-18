@@ -22,7 +22,8 @@ export default function Friendlies() {
   if (!data || !nameOf) return <Loading error={error} />
 
   const confirmed = (friendlies || []).filter((f) => f.status === 'confirmed')
-  const pa = a || players[0]?.id || '', pb = b || players.find((p) => p.id !== pa)?.id || ''
+  // Nothing is shown until the visitor picks two players. If a pick drops out (same player chosen twice), clear it.
+  const pa = players.some((p) => p.id === a) ? a : '', pb = pa !== b && players.some((p) => p.id === b) ? b : ''
 
   return (
     <div className="space-y-4">
@@ -41,8 +42,8 @@ export default function Friendlies() {
         <div className="space-y-3">
           <h2 className="display text-[28px]">Friendly head-to-head</h2>
           <div className="grid grid-cols-2 gap-3 max-w-md">
-            <select className={inputCls} value={pa} onChange={(e) => setA(e.target.value)}>{players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-            <select className={inputCls} value={pb} onChange={(e) => setB(e.target.value)}>{players.filter((p) => p.id !== pa).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            <select className={inputCls} value={pa} onChange={(e) => setA(e.target.value)} aria-label="First player"><option value="">Choose a player</option>{players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            <select className={inputCls} value={pb} onChange={(e) => setB(e.target.value)} aria-label="Second player"><option value="">Choose a player</option>{players.filter((p) => p.id !== pa).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           </div>
           {pa && pb && <Matchup aId={pa} bId={pb} games={games} />}
         </div>
