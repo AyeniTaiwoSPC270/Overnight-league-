@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
 import { friendlyGames, friendlyPlayers } from '../lib/friendlies.js'
 import { computeTable } from '../lib/stats.js'
-import { Card, Field, Loading, btnPrimary, inputCls } from '../components/ui.jsx'
+import { AdminGate, Card, Field, Loading, btnPrimary, inputCls } from '../components/ui.jsx'
 import LeagueTable from '../components/LeagueTable.jsx'
 import Matchup from '../components/Matchup.jsx'
 import HighlightsUpload from '../components/HighlightsUpload.jsx'
@@ -12,7 +12,7 @@ import { statsMatchScore } from '../lib/highlights.js'
 import FriendlyList from '../components/FriendlyList.jsx'
 
 /** One waiting friendly with its own PIN box: the opponent confirms or rejects, the sender cancels. */
-function Waiting({ f, nameOf, actions, setMsg }) {
+function Waiting({ f, nameOf, actions, setMsg, adminPin, onDelete }) {
   const [pin, setPin] = useState('')
   const [who, setWho] = useState('')
   const run = async (fn, ok) => {
@@ -30,6 +30,7 @@ function Waiting({ f, nameOf, actions, setMsg }) {
         </select>
         <input className={`${inputCls} !w-28`} inputMode="numeric" type="password" placeholder="PIN" value={pin} onChange={(e) => setPin(e.target.value)} />
         <button disabled={!who || !pin || who !== f.away} className={btnPrimary} onClick={() => run(() => actions.friendlyConfirm(f.id, who, pin), 'Confirmed. It now counts in the friendly table.')}>Confirm</button>
+        {adminPin && <button className="px-3 h-11 bg-raised text-red-400" onClick={() => onDelete(f.id)}>Delete (admin)</button>}
         <button disabled={!who || !pin} className="px-3 h-11 bg-raised" onClick={() => run(() => actions.friendlyDrop(f.id, who, pin), who === f.home ? 'Cancelled.' : 'Rejected.')}>{who === f.home ? 'Cancel' : 'Reject'}</button>
       </div>
     </div>
@@ -61,6 +62,12 @@ export default function Friendlies() {
   const confirmed = (friendlies || []).filter((f) => f.status === 'confirmed')
   const ready = me && opp && me !== opp && mine !== '' && theirs !== '' && pin
   const pa = a || players[0]?.id || '', pb = b || players.find((p) => p.id !== pa)?.id || ''
+
+  // Admin removal of any friendly, waiting or confirmed. Asks first, because it cannot be undone.
+  const removeFriendly = async (id) => {
+    if (!window.confirm('Delete this friendly for good?')) return
+    try { await actions.friendlyDelete(id, adminPin); setMsg({ ok: true, text: 'Friendly deleted.' }) } catch (err) { setMsg({ ok: false, text: err.message }) }
+  }
 
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setMsg(null)
@@ -97,14 +104,19 @@ export default function Friendlies() {
           {msg && <p role="status" className={`mt-3 ${msg.ok ? 'text-lime' : 'text-red-400'}`}>{msg.text}</p>}
         </Card>
         <Card title="Waiting for confirmation" right={`${waiting.length}`}>
-          {waiting.length === 0 ? <p className="text-ink-muted">Nothing waiting.</p> : waiting.map((f) => <Waiting key={f.id} f={f} nameOf={nameOf} actions={actions} setMsg={setMsg} />)}
+          {waiting.length === 0 ? <p className="text-ink-muted">Nothing waiting.</p> : waiting.map((f) => <Waiting key={f.id} f={f} nameOf={nameOf} actions={actions} setMsg={setMsg} adminPin={adminPin} onDelete={removeFriendly} />)}
         </Card>
       </div>
       <Card title="Friendly table" pad={false}>
         {table.length === 0 || table[0].mp === 0 ? <p className="p-4 text-ink-muted">No confirmed friendlies yet.</p> : <LeagueTable rows={table} full />}
       </Card>
       <Card title="Results" right={`${confirmed.length}`}>
-        <FriendlyList items={confirmed} adminPin={adminPin} onDelete={(id) => actions.friendlyDelete(id, adminPin).catch((e) => setMsg({ ok: false, text: e.message }))} />
+        <FriendlyList items={confirmed} adminPin={adminPin} onDelete={removeFriendly} />
+        {!adminPin && (
+          <details className="mt-3"><summary className="label cursor-pointer">Admin: delete friendlies</summary>
+            <div className="mt-2"><AdminGate>{null}</AdminGate></div>
+          </details>
+        )}
       </Card>
       {players.length >= 2 && (
         <div className="space-y-3">
