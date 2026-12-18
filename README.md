@@ -16,6 +16,8 @@
   <a href="#try-it-in-2-minutes">Try the demo</a> ·
   <a href="#set-up-the-real-thing">Set it up</a> ·
   <a href="#how-the-league-runs">Rules</a> ·
+  <a href="#cup-rivals-and-banter">Cup and banter</a> ·
+  <a href="#notifications">Notifications</a> ·
   <a href="#admin-tools">Admin</a> ·
   <a href="#share-cards">Share cards</a> ·
   <a href="#under-the-hood">Under the hood</a>
@@ -32,7 +34,11 @@ Website for the 8-player FIFA league in Lagos. It replaces the spreadsheet: the 
 | **Power ranking** | All-time Elo across every season, and a FIFA-style player card for each player |
 | **Recaps** | A tap-through story after every slot and every season, with a recorded voice, music and effects |
 | **Share cards** | Branded PNGs for WhatsApp and Instagram, drawn in the browser. Eight "How it works" cards explain the rules |
-| **Admin** | Approvals, deadlines, 3-0 forfeits, WhatsApp reminders, season management, all behind a PIN |
+| **Cup and events** | A knockout or group-stage cup on the Events page, set up by the admin |
+| **Social** | Banter on every match, challenges (direct or an open board), rivalries worked out from results, and rating and position charts on each profile |
+| **Notifications** | Optional phone notifications: a slot starts, deadline reminders, a challenge, banter on your match |
+| **Admin** | Approvals, deadlines, 3-0 forfeits, WhatsApp reminders, cup setup, awards night, spreadsheet export, an activity log, season management, all behind a PIN |
+| **Installable** | Add it to your home screen. The site opens offline with a banner, and results always come live from the database |
 
 <a id="screens"></a>
 <img src="docs/images/h-screens.png" alt="Screens" width="100%">
@@ -137,18 +143,24 @@ Open **Admin** and unlock with the admin PIN (the nav lock icon locks it again).
 | **Bets** | Publish the odds that bets are priced at. Publish again after results come in to refresh them. A slot's odds freeze when you start it |
 | **Friendlies** | Correct or delete any friendly |
 | **Players** | Rename, set clubs, reset a PIN |
+| **Cup** | Start a knockout or group-stage cup and enter each tie's score. Shows on the Events page |
 | **Slots** | Start a slot (locks its predictions and bets) and set its deadline |
 | **Fixtures** | Grow a season: add another cycle (a copy of cycle 1; home and away swap on even cycles), add a custom slot with the pairings you pick (a player once per slot), or remove the last slot if nothing in it has been played |
+| **Awards night** | A full-screen ceremony for the end of a season: an envelope, then the winner, one award at a time, ending with the champion. Start it on your own screen so nobody sees a result early |
+| **Export** | Download results, the league table or the players as a spreadsheet (CSV that opens in Excel or Google Sheets) |
+| **Log** | The activity log: who changed what and when (results, approvals, PIN resets, settings). Admin only, recorded by the database itself |
 | **Seasons** | Finish the current season, add new players, pick an even number of players and start the next one. Fixtures are generated (circle method) and clubs carry over. **Delete season** is for a season started by mistake: it needs the admin PIN and the season's name typed in, and the database refuses to delete a finished season |
 
 <a id="share-cards"></a>
 <img src="docs/images/h-share.png" alt="Share cards" width="100%">
 
-<p align="center"><img src="docs/images/share-cards.png" alt="Match result, league table, player card, player profile and a rules card" width="100%"></p>
+<p align="center"><img src="docs/images/share-cards.png" alt="Match result, league table, player card, slot digest and a rules card" width="100%"></p>
 
 `/share` makes branded PNGs for WhatsApp and Instagram, in Square (1080×1080) or Story (1080×1920). They are drawn in the browser on a canvas (`src/lib/cards.js`) from the live data. On phones the Share button opens the share sheet; on desktop it downloads the PNG. The matching pages carry a "Make a share card" link.
 
-**Cards:** Match result, League table, Matchday preview, Award / Player of the Round, Slot results, Player profile, **Player card**, Title race, Title pick, Champion (once the season is finished), Head-to-head, Did you know, Friendly, Goal timeline, Match stats and **How it works**.
+**Cards:** Match result, League table, Matchday preview, Award / Player of the Round, Slot results, Player profile, **Player card**, Title race, Title pick, Champion (once the season is finished), Head-to-head, Did you know, Friendly, Goal timeline, Match stats, **Slot digest** and **How it works**.
+
+**Slot digest.** One picture for the group chat after a slot: the results, the table with who moved, and the Player of the Round. Admin → Reminders also writes the same thing as WhatsApp text (`src/lib/digest.js`); tap **Make the picture** there to open the card.
 
 **How it works** is a set of eight story cards that explain the competition in plain language, with the real numbers (they are built from the same constants the site uses, `src/lib/rules.js`). **Download all 8 as zip** saves the set.
 
@@ -192,6 +204,38 @@ Add `-- --dry` to count lines and characters first (every character is billed), 
 **Sound.** `npm run audio` (`ELEVENLABS_API_KEY`) generates the sound effects (whoosh, boom, cheer) into `public/audio/`, and a soundtrack per slide colour on a paid ElevenLabs plan. Without those files the recaps play a built-in synthesised soundtrack (`src/lib/recapSound.js`, Web Audio, no files; mute button top right).
 
 The 30 second hype trailer at `public/overnight-league-trailer.mp4` is made by `promo/` (see `promo/README.md`).
+
+<a id="cup-rivals-and-banter"></a>
+<img src="docs/images/h-social.png" alt="Cup, rivals and banter" width="100%">
+
+<p align="center"><img src="docs/images/screens-social.png" alt="The cup on the Events page, challenges, banter on a match and the rating and position charts" width="100%"></p>
+
+- **Cup and Events.** `/events` shows the cup. Admin → **Cup** picks the format, **Knockout** (seeds 1 v 8, 4 v 5, 2 v 7, 3 v 6) or **Groups** (two groups of four, the top two of each reach the semi-finals), and types in each tie's score. Seeds come from the league table. The cup is stored as one row in `app_config` (key `cups`, function `admin_set_cups`); the maths is `src/lib/cup.js`.
+- **Banter.** Every match page has a comment wall. A player posts with their PIN (up to 280 characters), can delete their own, and the admin can delete any (`post_comment`, `delete_comment`, `admin_delete_comment`).
+- **Challenges.** `/challenges` lets a player dare one person or post to an open board that anyone can take. Once accepted and played, the result goes into **Friendlies**, never into the league. Four open challenges per player at a time.
+- **Rivalries.** `/rivalries` ranks pairs by how often and how closely they have played (at least 3 games across all seasons, forfeits ignored). A player's profile also shows their biggest rival. Nothing is stored; it is worked out from results (`src/lib/rivals.js`).
+- **Progress charts.** Each profile has the power-ranking rating after every slot and the league position over the season, drawn by hand (`src/components/Charts.jsx`).
+
+Migrations: `20261222_cups.sql`, `20261224_banter_challenges.sql`.
+
+<a id="notifications"></a>
+<img src="docs/images/h-notify.png" alt="Notifications" width="100%">
+
+<p align="center"><img src="docs/images/screens-notify.png" alt="The notifications page, cup setup, awards night and export in Admin" width="100%"></p>
+
+**For players.** Open **Notifications** (More → Notifications), choose your name, enter your PIN and turn it on, once per phone or computer. You pick what to hear about: a slot starting (who you play), deadline reminders (about a day and a few hours before, only if you still owe a game), challenges, and banter on your matches. Nothing is sent about scores you submit or results being approved. On an iPhone, first use Share → Add to Home Screen and open the site from there; push only works from the installed site.
+
+**How it works.** The browser registers with its push service and the PIN-checked `push_subscribe` stores the address (never readable by the browser). Database triggers work out who to tell and `_push()` hands the messages to the `push-send` Supabase Edge Function (`supabase/functions/push-send/index.ts`), which signs them with a VAPID key and delivers them with `web-push`. An hourly `pg_cron` job, `push_deadline_sweep()`, sends the deadline reminders once each. A failed notification can never block the score, comment or challenge that caused it, and dead addresses are removed automatically.
+
+**Setting it up on your own project** (the `20261225_push.sql` migration only creates the tables and functions):
+
+1. Enable the `pg_net` and `pg_cron` extensions.
+2. Make a VAPID key pair (`npx web-push generate-vapid-keys`) and put the **public** key in `src/lib/push.js`.
+3. Deploy `supabase/functions/push-send` with JWT checking off (it checks a shared secret instead).
+4. Fill the private `push_settings` table (the browser cannot read it): `url` (the function's address), `secret` (any long random string), `vapid_public`, `vapid_private` and `vapid_subject` (your site's address).
+5. Schedule the sweep: `select cron.schedule('push-deadlines', '0 * * * *', 'select public.push_deadline_sweep()');`
+
+Until `push_settings` is filled in, every push is a silent no-op.
 
 <a id="more-features"></a>
 <img src="docs/images/h-more.png" alt="More features" width="100%">
@@ -270,9 +314,11 @@ One field style (`inputCls`, `scoreInputCls`), one button family (`btnPrimary`, 
 <a id="under-the-hood"></a>
 <img src="docs/images/h-inside.png" alt="Under the hood" width="100%">
 
-- **Stack.** React 19, Vite, Tailwind v4, react-router (with view transitions), Supabase (Postgres, RPC, Realtime) and Vercel. No chart or UI library: the charts, zip, confetti and share cards are drawn by hand.
+- **Stack.** React 19, Vite, Tailwind v4, react-router (with view transitions), Supabase (Postgres, RPC, Realtime, an Edge Function for push) and Vercel. No chart or UI library: the charts, zip, confetti and share cards are drawn by hand.
 - **Writes go through Postgres functions** that check the PIN (`_check_pin`, `_check_admin`). The browser can only read tables and call those functions. The big screen updates live through Supabase Realtime.
 - **Two interchangeable data layers** in `src/lib/data.js`: the Supabase store and a demo store with the same shape (localStorage, so the site runs before Supabase is set up). Every feature is written for both.
+- **Installable and offline.** `public/sw.js` caches only the site's own files (never data) so it opens offline with a banner, and shows push notifications. It is registered in production only.
+- **Checked on every push.** `npm test`, the build and the click-through tests run in GitHub Actions (`.github/workflows/ci.yml`).
 - **Nothing derived is stored.** Tables, awards, ratings, Elo, cards, settlement of bets and recaps are all functions of the results.
 
 ```
@@ -285,7 +331,8 @@ src/
     rules.js    "How it works" card text            cards.js   every share card drawing
     odds.js, bets.js, facts.js, reminders.js, voice.js, recapSound.js, zip.js ...
 api/            read-highlights.js (Vercel function: reads match screenshots)
-supabase/       schema.sql, seed.sql, migrations/
+.github/        ci.yml (tests, build and browser tests on every push)
+supabase/       schema.sql, seed.sql, migrations/, functions/push-send (Edge Function)
 scripts/        make-voice, make-audio, find-voices, gen-seed, readme-images
 promo/          the trailer
 docs/images/    pictures used by this README
@@ -309,4 +356,4 @@ docs/images/    pictures used by this README
 | `20261224_banter_challenges.sql` | Match banter and challenges |
 | `20261225_push.sql` | Web push notifications (needs `pg_net`, `pg_cron` and the `push-send` function) |
 
-**Status.** All three phases are built, plus the extras above. Not built: the prize pool (deliberately kept off the site). Ideas for later: a knockout cup alongside the league, an events page, a custom domain.
+**Status.** All three phases are built, plus the extras above. Not built: the prize pool (deliberately kept off the site). Ideas for later: a live match-day page, a custom domain, recording the remaining recap voice lines (`npm run voice`).

@@ -111,6 +111,45 @@ async function main() {
     await p.screenshot({ path: path.join(RAW, 'p-recap-table.png') })
     await ctx.close()
   }
+
+  // phone: the newer pages (cup, rivalries, challenges, banter, notifications, charts, admin extras)
+  {
+    const { ctx, p } = await demoCtx({ width: 390, height: 844 }, 2)
+    const scrollTo = async (loc, off = 70) => { await loc.first().evaluate((el, o) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - o), off); await settle(p, 900) }
+    await unlock(p)
+    await p.click('button:has-text("Cup")'); await settle(p, 500)
+    await p.click('button:has-text("Knockout")'); await p.click('button:has-text("Start cup")'); await settle(p, 900)
+    await p.screenshot({ path: path.join(RAW, 'p-admin-cup.png') })
+    await p.click('button:has-text("Awards night")'); await settle(p, 800)
+    await p.screenshot({ path: path.join(RAW, 'p-admin-awards.png') })
+    await p.click('button:has-text("Export")'); await settle(p, 800)
+    await p.screenshot({ path: path.join(RAW, 'p-admin-export.png') })
+    await shot(p, '/events', 'p-events.png', { wait: 2200 })
+    await shot(p, '/rivalries', 'p-rivals.png', { wait: 2200 })
+    // a challenge, so the board is not empty
+    await p.goto(SITE + '/challenges'); await settle(p, 1200)
+    const who = p.locator('main select').first(), opts = await who.locator('option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean))
+    await who.selectOption(opts[0]); await p.fill('input[type=password]', '1111')
+    await p.locator('main select').nth(1).selectOption(opts[1])
+    await p.fill('input[maxlength="140"]', 'Loser buys the data.'); await p.click('button:has-text("Send challenge")'); await settle(p, 900)
+    await p.fill('input[type=password]', '1111')
+    await p.locator('main select').nth(1).selectOption(''); await p.fill('input[maxlength="140"]', 'Anyone brave enough? Tonight.')
+    await p.click('button:has-text("Post to the board")'); await settle(p, 1200)
+    await p.screenshot({ path: path.join(RAW, 'p-challenges.png') })
+    // banter on a match
+    await p.goto(SITE + '/match/m3'); await settle(p, 1600)
+    for (const [i, line] of [[1, 'Easy win, zero chance.'], [2, 'Say that again after the replay.']]) {
+      await p.fill('textarea', line); await p.locator('main select').last().selectOption({ index: i }); await p.fill('input[type=password]', '1111')
+      await p.click('button:has-text("Post")'); await settle(p, 900)
+    }
+    await scrollTo(p.locator('h2:text-is("Banter")'), 40)
+    await p.screenshot({ path: path.join(RAW, 'p-banter.png') })
+    await shot(p, '/notifications', 'p-notify.png', { wait: 1800 })
+    await p.goto(SITE + '/players/p4'); await settle(p, 2600)
+    await scrollTo(p.locator('h2:text-is("Rating over time")'), 60)
+    await p.screenshot({ path: path.join(RAW, 'p-charts.png') })
+    await ctx.close()
+  }
   // desktop
   {
     const { ctx, p } = await demoCtx({ width: 1280, height: 800 }, 1.5)
@@ -136,6 +175,7 @@ async function main() {
     await card('card=table', 'c-table.png', 'Story')
     await card('card=pcard&player=p4', 'c-pcard.png', 'Story')
     await card('card=profile&player=p4', 'c-profile.png', 'Story')
+    await card('card=digest&slot=2', 'c-digest.png', 'Story')
     await card('card=rules&rule=league', 'c-rules-league.png')
     await card('card=rules&rule=scores', 'c-rules-scores.png')
     await card('card=rules&rule=cards', 'c-rules-cards.png')
@@ -182,6 +222,8 @@ async function main() {
     'h-admin': ['Admin tools', 'PIN only'],
     'h-share': ['Share cards', 'PNG'],
     'h-recaps': ['Recaps, voice and sound', 'Stories'],
+    'h-social': ['Cup, rivals and banter', 'Social'],
+    'h-notify': ['Notifications', 'Push'],
     'h-more': ['More features', 'Tour'],
     'h-dev': ['Commands and settings', 'Dev'],
     'h-inside': ['Under the hood', 'Tech'],
@@ -235,11 +277,21 @@ async function main() {
       ${phones([['p-admin-auto.png', 'Auto mode', 'Scores count the moment they are sent'], ['p-admin-slots.png', 'Deadlines', 'A countdown on Home and Fixtures'], ['p-admin-reminders.png', 'Reminders', 'Ready for the WhatsApp group']], 300, 44)}
     </div>`)
 
+
+  await make('screens-social.png', 1280, 760, `
+    <div class="stage" style="width:1280px;height:760px;padding-top:46px">
+      ${phones([['p-events.png', 'Cup', 'Knockout or groups, set by the admin'], ['p-challenges.png', 'Challenges', 'Dare one player, or the whole league'], ['p-banter.png', 'Banter', 'Comments on every match, PIN to post'], ['p-charts.png', 'Progress', 'Rating and position over time']], 250, 36)}
+    </div>`)
+  await make('screens-notify.png', 1280, 790, `
+    <div class="stage" style="width:1280px;height:790px;padding-top:46px">
+      ${phones([['p-notify.png', 'Turn it on', 'Once per phone, with your PIN'], ['p-admin-cup.png', 'Cup setup', 'Admin picks the format'], ['p-admin-awards.png', 'Awards night', 'A season-end ceremony, no spoilers'], ['p-admin-export.png', 'Export', 'Results and tables as a spreadsheet']], 250, 36)}
+    </div>`)
+
   // Share card gallery
   const cards = (items, w) => `<div style="display:flex;justify-content:center;gap:28px;align-items:flex-start">${items.map(([f, l]) => `<div style="width:${w}px"><div class="card"><img src="${img(f)}"></div><div class="cap"><span class="l" style="font-size:18px">${l}</span></div></div>`).join('')}</div>`
   await make('share-cards.png', 1280, 560, `
     <div class="stage" style="width:1280px;height:560px;padding-top:44px">
-      ${cards([['c-result.png', 'Match result'], ['c-table.png', 'League table'], ['c-pcard.png', 'Player card'], ['c-profile.png', 'Player profile'], ['c-rules-league.png', 'How it works']], 222)}
+      ${cards([['c-result.png', 'Match result'], ['c-table.png', 'League table'], ['c-pcard.png', 'Player card'], ['c-digest.png', 'Slot digest'], ['c-rules-league.png', 'How it works']], 222)}
     </div>`)
   await make('share-rules.png', 1280, 560, `
     <div class="stage" style="width:1280px;height:560px;padding-top:44px">
