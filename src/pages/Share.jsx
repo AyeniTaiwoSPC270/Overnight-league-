@@ -8,10 +8,11 @@ import { allGames, headToHead } from '../lib/matchStats.js'
 import { STAT_LABELS, timeline as buildTimeline, statsMatchScore } from '../lib/highlights.js'
 import { FACT_KINDS, computeFacts } from '../lib/facts.js'
 import { FORMATS, loadFonts, renderCard } from '../lib/cards.js'
+import { ruleCards } from '../lib/rules.js'
 import { makeZip } from '../lib/zip.js'
 import { Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know'], ['friendly', 'Friendly'], ['timeline', 'Goal timeline'], ['matchstats', 'Match stats']]
+const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know'], ['friendly', 'Friendly'], ['timeline', 'Goal timeline'], ['matchstats', 'Match stats'], ['rules', 'How it works']]
 
 export default function Share() {
   const { data, table, finals, awards, ratings, titleRace, nameOf, history, error } = useLeague()
@@ -26,8 +27,10 @@ export default function Share() {
   const [pb, setPb] = useState(params.get('b') || '')
   const [factId, setFactId] = useState(params.get('fact') || '')
   const [friendlyId, setFriendlyId] = useState(params.get('friendly') || '')
+  const [ruleId, setRuleId] = useState(params.get('rule') || 'league')
   const withHighlights = useMemo(() => (data?.matches || []).filter((m) => m.status === 'final' && m.stats && statsMatchScore(m.stats, m.hg, m.ag)), [data])
   const confirmedFriendlies = useMemo(() => (data?.friendlies || []).filter((f) => f.status === 'confirmed'), [data])
+  const fmt = kind === 'rules' ? 'story' : format // the rules cards are tall by design
   const [blob, setBlob] = useState(null)
   const [msg, setMsg] = useState('')
   const [zipping, setZipping] = useState(0) // how many fact cards are drawn so far, 0 when idle
@@ -60,6 +63,10 @@ export default function Share() {
     if (kind === 'friendly') {
       const f = confirmedFriendlies.find((x) => x.id === friendlyId) || confirmedFriendlies[0]
       return f ? { season: 'Friendlies', label: 'Friendly · Full time', home: nameOf(f.home), away: nameOf(f.away), hg: f.hg, ag: f.ag } : null
+    }
+    if (kind === 'rules') {
+      const r = ruleCards(data.players.length).find((x) => x.id === ruleId) || ruleCards(data.players.length)[0]
+      return { season, title: r.title, sub: r.sub, items: r.items }
     }
     if (kind === 'table') {
       const last = Math.max(0, ...finals.map((m) => m.slot))
@@ -120,22 +127,22 @@ export default function Share() {
     }
     const a = choices.find((c) => c.id === awardId) || choices[0]
     return a ? { season, kicker: a.kicker, title: a.title, name: a.name, detail: a.detail, what: a.what } : null
-  }, [data, table, finals, latest, kind, matchId, slot, nextSlot, awardId, playerId, choices, ratings, titleRace, nameOf, history, pa, pb, factId, facts, confirmedFriendlies, friendlyId, withHighlights]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, table, finals, latest, kind, ruleId, matchId, slot, nextSlot, awardId, playerId, choices, ratings, titleRace, nameOf, history, pa, pb, factId, facts, confirmedFriendlies, friendlyId, withHighlights]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!card || !canvasRef.current) { setBlob(null); return }
     let alive = true
     loadFonts().then(() => {
       if (!alive || !canvasRef.current) return
-      renderCard(canvasRef.current, kind, card, format)
+      renderCard(canvasRef.current, kind, card, fmt)
       canvasRef.current.toBlob((b) => alive && setBlob(b), 'image/png')
     })
     return () => { alive = false }
-  }, [card, kind, format])
+  }, [card, kind, fmt])
 
   if (!data || !table) return <Loading error={error} />
 
-  const fileName = `overnight-league-${kind}-${format}.png`
+  const fileName = kind === 'rules' ? `overnight-league-rules-${ruleId}-story.png` : `overnight-league-${kind}-${format}.png`
   const download = () => {
     if (!blob) return
     const url = URL.createObjectURL(blob)
@@ -173,6 +180,24 @@ export default function Share() {
       setTimeout(() => URL.revokeObjectURL(url), 5000)
       setMsg(`Downloaded ${files.length} cards as a zip.`)
     } catch { setMsg('Could not make the zip. Try again, or download cards one at a time.') }
+    setZipping(0)
+  }
+  // The three rules cards as one zip.
+  const downloadRules = async () => {
+    setMsg(''); setZipping(1)
+    try {
+      await loadFonts()
+      const spare = document.createElement('canvas'), files = []
+      for (const [i, r] of ruleCards(data.players.length).entries()) {
+        renderCard(spare, 'rules', { season: data.season.name, title: r.title, sub: r.sub, items: r.items }, 'story')
+        const png = await new Promise((res) => spare.toBlob(res, 'image/png'))
+        files.push({ name: `0${i + 1}-${r.id}.png`, data: new Uint8Array(await png.arrayBuffer()) })
+      }
+      const url = URL.createObjectURL(makeZip(files))
+      const a = document.createElement('a'); a.href = url; a.download = 'overnight-league-how-it-works.zip'; a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 5000)
+      setMsg('Downloaded the 3 rules cards as a zip.')
+    } catch { setMsg('Could not make the zip. Download the cards one at a time.') }
     setZipping(0)
   }
   const pick = (k) => { setKind(k); setParams({ card: k }) }
@@ -251,6 +276,16 @@ export default function Share() {
                 </select>
               </Field>
             )}
+            {kind === 'rules' && (
+              <div>
+                <Field label="Card">
+                  <select className={inputCls} value={ruleId} onChange={(e) => setRuleId(e.target.value)}>
+                    {ruleCards(data.players.length).map((r) => <option key={r.id} value={r.id}>{r.tab}</option>)}
+                  </select>
+                </Field>
+                <button className={`${btnSecondary} gap-2 mt-3`} onClick={downloadRules} disabled={!!zipping}><Download size={20} strokeWidth={1.75} /> Download all 3 as zip</button>
+              </div>
+            )}
             {kind === 'award' && choices.length > 0 && (
               <Field label="Award">
                 <select className={inputCls} value={awardId || choices[0].id} onChange={(e) => setAwardId(e.target.value)}>
@@ -258,7 +293,7 @@ export default function Share() {
                 </select>
               </Field>
             )}
-            <div className="mt-4">
+            {kind !== 'rules' && <div className="mt-4">
               <span className="label block mb-1">Size</span>
               <div className="grid grid-cols-2 gap-2">
                 {Object.entries(FORMATS).map(([k, f]) => (
@@ -266,7 +301,7 @@ export default function Share() {
                 ))}
               </div>
               <p className="text-ink-muted text-[13px] mt-1">{FORMATS[format].label}. Story fits WhatsApp and Instagram status.</p>
-            </div>
+            </div>}
           </Card>
           <div className="flex flex-wrap gap-2">
             <button className={`${btnPrimary} gap-2`} onClick={share} disabled={!blob}><Share2 size={20} strokeWidth={1.75} /> Share</button>
@@ -277,7 +312,7 @@ export default function Share() {
 
         <div>
           {card ? (
-            <canvas ref={canvasRef} className="border border-line w-full" style={{ maxWidth: format === 'square' ? 560 : 340, aspectRatio: `${FORMATS[format].w} / ${FORMATS[format].h}` }} aria-label="Share card preview" />
+            <canvas ref={canvasRef} className="border border-line w-full" style={{ maxWidth: fmt === 'square' ? 560 : 340, aspectRatio: `${FORMATS[fmt].w} / ${FORMATS[fmt].h}` }} aria-label="Share card preview" />
           ) : <Card><Empty>{emptyText}</Empty></Card>}
         </div>
       </div>

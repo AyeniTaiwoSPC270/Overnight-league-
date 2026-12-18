@@ -553,7 +553,35 @@ function drawFact(ctx, W, H, d) {
   lines.forEach((ln, i) => text(ctx, ln, W / 2, y0 + i * lh, { font: body(600)(size), color: C.ink, align: 'center', baseline: 'top' }))
 }
 
-const DRAWERS = { timeline: drawTimeline, matchstats: drawMatchStats, h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, friendly: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
+// ---------------------------------------------------------------- rules
+// d: { season, title, sub, items: [{ head, body }] }  (story size; on a square it simply gets smaller)
+function drawRules(ctx, W, H, d) {
+  const { top, bottom, tall } = frame(ctx, W, H, d.season)
+  text(ctx, d.title.toUpperCase(), 60, top + (tall ? 100 : 72), { font: disp(800)(fit(ctx, d.title.toUpperCase(), disp(800), tall ? 92 : 66, W - 120)), color: C.ink, baseline: 'middle', spacing: 2 })
+  label(ctx, d.sub, 60, top + (tall ? 172 : 130), 'left', tall ? 32 : 28)
+  const listTop = top + (tall ? 232 : 180), avail = bottom - 20 - listTop
+  const textX = 60 + (tall ? 28 : 20), maxW = W - 60 - textX
+  // Largest body size at which every item fits in the free height.
+  let bs = tall ? 40 : 32, layout
+  for (; bs >= 22; bs -= 2) {
+    const hs = Math.round(bs * 1.25), lh = bs * 1.36, gap = bs * 1.0
+    layout = d.items.map((it) => ({ ...it, lines: wrapLines(ctx, it.body, maxW, body(500)(bs), 9), hs, lh }))
+    const total = layout.reduce((t, it) => t + hs * 1.3 + it.lines.length * lh + gap, 0) - gap
+    if (total <= avail) break
+  }
+  const hs = Math.round(bs * 1.25), lh = bs * 1.36, gap = bs * 1.0
+  const total = layout.reduce((t, it) => t + hs * 1.3 + it.lines.length * lh + gap, 0) - gap
+  let y = listTop + Math.max(0, (avail - total) / 2)
+  for (const it of layout) {
+    const h = hs * 1.3 + it.lines.length * lh
+    ctx.fillStyle = C.lime; ctx.fillRect(60, y + 2, 8, h - 4) // lime rule down the side of each item
+    text(ctx, it.head.toUpperCase(), textX + 18, y + hs * 0.65, { font: disp(800)(fit(ctx, it.head.toUpperCase(), disp(800), hs, maxW - 18, 24)), color: C.ink, baseline: 'middle', spacing: 1.5 })
+    it.lines.forEach((ln, i) => text(ctx, ln, textX + 18, y + hs * 1.3 + i * lh, { font: body(500)(bs), color: C.muted, baseline: 'top' }))
+    y += h + gap
+  }
+}
+
+const DRAWERS = { rules: drawRules, timeline: drawTimeline, matchstats: drawMatchStats, h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, friendly: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
 
 /** Draw a card onto `canvas`. kind: result | table | preview | award | slide. */
 export function renderCard(canvas, kind, data, format = 'square') {
