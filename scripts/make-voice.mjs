@@ -48,8 +48,8 @@ async function history() {
 }
 
 // v3 reads [tags] as acting directions. The tag comes from the slide colour; the hash is of the plain line.
-const STYLE = 2 // bump when the tags below change, so every clip is re-recorded
-const TAGS = { blue: '[warmly]', lime: '[excited]', red: '[sighs]', dark: '[playfully]' }
+const STYLE = 3 // bump when the tags below change, so every clip is re-recorded
+const TAGS = { blue: '', lime: '[warmly]', red: '', dark: '' } // kept light on purpose: a natural read, not a performance
 const lines = new Map() // hash -> { text, tone }
 for (const { season, players, matches, predictions } of await history()) {
   if (!matches.length) continue
