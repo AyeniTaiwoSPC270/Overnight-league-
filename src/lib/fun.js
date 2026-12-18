@@ -316,7 +316,8 @@ export function slotSlides(players, matches, slot, seasonName, predictions = [])
   } else if (played.length && played.every((m) => Math.abs(m.hg - m.ag) <= 1)) {
     add('big', 'dark', 'Tight one', 'Every game close', 'Nothing won by more than a goal', { say: 'Nothing in it. Every game was decided by a goal or less.' })
   }
-  const por = computeAwards(players, matches.filter((m) => m.slot <= slot)).playerOfRound?.find((r) => r.slot === slot)
+  // Same table as the Awards page and the Home banner, so the recap never disagrees with them.
+  const por = computeAwards(players, matches).playerOfRound?.find((r) => r.slot === slot)
   if (por) add('por', 'lime', 'Player of the Round', por.name, `${por.value.toFixed(1)} rating in match ${por.matchNo}`, { confetti: true, say: `Player of the Round is ${por.name}.` })
   if (hadGames) {
     const mover = after.map((r) => ({ ...r, up: posBefore.get(r.id) - r.pos })).sort((a, b) => b.up - a.up)[0]
