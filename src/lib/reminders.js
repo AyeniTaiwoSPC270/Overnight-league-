@@ -1,5 +1,7 @@
 // WhatsApp messages for the group chat. The admin taps a button, WhatsApp opens with the text filled in,
 // and they pick the group. Plain text with WhatsApp's own *bold*, so it reads well in the chat.
+import { buildDigest, digestText } from './digest.js'
+
 const fmtDeadline = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 /** The slot the league is on: the first one with an unplayed match. */
@@ -32,17 +34,11 @@ export function reminderMessages({ data, table, nameOf, url, now = Date.now() })
     }
   }
 
-  // Results of the last finished slot, plus the top of the table.
-  const done = [...new Set(data.matches.map((m) => m.slot))].filter((s) => data.matches.filter((m) => m.slot === s).every((m) => m.status === 'final'))
-  const last = done.at(-1)
-  if (last != null) {
-    const games = data.matches.filter((m) => m.slot === last)
-    out.push({
-      id: 'results', title: `Slot ${last} results`,
-      text: [`📣 *Slot ${last} results*`, '', ...games.map((m) => `${nameOf(m.home)} ${m.hg}-${m.ag} ${nameOf(m.away)}${m.forfeit ? ' (forfeit)' : ''}`), '',
-        '*Top of the table*', ...table.slice(0, 3).map((r, i) => `${i + 1}. ${r.name} · ${r.pts} pts (${r.gd > 0 ? '+' : ''}${r.gd})`), '', `${url}/table`].join('\n'),
-    })
-  }
+  // The digest of the last finished slot: results, table movement, Player of the Round and what is next.
+  const last = [...new Set(data.matches.map((m) => m.slot))].sort((x, y) => x - y)
+    .filter((sl) => data.matches.filter((m) => m.slot === sl).every((m) => m.status === 'final')).at(-1)
+  const digest = last == null ? null : buildDigest({ players: data.players, matches: data.matches, slots: data.slots, slot: last })
+  if (digest) out.push({ id: 'results', title: `Slot ${last} digest`, text: digestText(digest, url), card: `/share?card=digest&slot=${last}` })
   return out
 }
 

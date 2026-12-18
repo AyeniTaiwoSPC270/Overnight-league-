@@ -266,6 +266,63 @@ function drawSlotResults(ctx, W, H, d) {
   })
 }
 
+// ---------------------------------------------------------------- slot digest
+// d: { season, slot, results: [{home, away, hg, ag, forfeit}], table: [{pos, name, pts, gd, move}], potr: {name, rating}|null, next: {slot, games, deadline}|null }
+function drawDigest(ctx, W, H, d) {
+  const { top, bottom, tall } = frame(ctx, W, H, d.season)
+  text(ctx, `SLOT ${d.slot} DIGEST`, 60, top + (tall ? 95 : 70), { font: disp(800)(tall ? 90 : 70), color: C.ink, baseline: 'middle', spacing: 2 })
+  const y0 = top + (tall ? 170 : 130)
+  // Square: results and the footer on the left, the table on the right. Story: everything stacked.
+  const colW = tall ? W - 120 : (W - 160) / 2
+  const lx = 60, rx = tall ? 60 : 60 + colW + 40
+  const heading = (str, x, y) => { label(ctx, str, x, y, 'left', 28); ctx.fillStyle = C.line; ctx.fillRect(x, y + 22, colW, 2) }
+
+  const resultsH = tall ? 560 : 0 // 0 = use what is left of the column
+  const footH = 150
+  const rTop = y0 + 20
+  heading('Results', lx, rTop + 10)
+  const rAvail = tall ? resultsH - 50 : bottom - 30 - (rTop + 44) - footH
+  const rh = rowHeight(rAvail, d.results.length, tall ? 92 : 66)
+  d.results.forEach((r, i) => {
+    const cy = rTop + 44 + i * rh + rh / 2
+    const bw = tall ? 150 : 110, bh = Math.min(rh - 12, tall ? 70 : 50), cx = lx + colW / 2
+    const nameMax = colW / 2 - bw / 2 - 16
+    const a = fit(ctx, r.home.toUpperCase(), disp(800), tall ? 44 : 34, nameMax, 20), b = fit(ctx, r.away.toUpperCase(), disp(800), tall ? 44 : 34, nameMax, 20)
+    text(ctx, r.home.toUpperCase(), cx - bw / 2 - 12, cy + 2, { font: disp(800)(a), color: C.ink, align: 'right', baseline: 'middle', spacing: 1 })
+    text(ctx, r.away.toUpperCase(), cx + bw / 2 + 12, cy + 2, { font: disp(800)(b), color: C.ink, align: 'left', baseline: 'middle', spacing: 1 })
+    ctx.fillStyle = C.black; ctx.fillRect(cx - bw / 2, cy - bh / 2, bw, bh)
+    text(ctx, `${r.hg}–${r.ag}`, cx, cy + 3, { font: disp(800)(Math.round(bh * 0.72)), color: r.forfeit ? C.live : C.lime, align: 'center', baseline: 'middle' })
+  })
+
+  // Table, with movement arrows.
+  const tTop = tall ? rTop + resultsH + 10 : rTop
+  heading('Table', rx, tTop + 10)
+  const tAvail = tall ? bottom - 30 - (tTop + 44) - footH - 30 : bottom - 30 - (tTop + 44)
+  const th = rowHeight(tAvail, d.table.length, tall ? 100 : 76)
+  d.table.forEach((r, i) => {
+    const cy = tTop + 44 + i * th + th / 2, chip = Math.min(44, th - 12)
+    ctx.fillStyle = r.pos === 1 ? C.lime : C.raised; ctx.fillRect(rx, cy - chip / 2, chip, chip)
+    text(ctx, String(r.pos), rx + chip / 2, cy + 2, { font: disp(800)(Math.round(chip * 0.7)), color: r.pos === 1 ? C.bg : C.muted, align: 'center', baseline: 'middle' })
+    const ns = fit(ctx, r.name.toUpperCase(), disp(700), tall ? 46 : 36, colW - chip - 200, 20)
+    text(ctx, r.name.toUpperCase(), rx + chip + 16, cy + 2, { font: disp(700)(ns), color: C.ink, baseline: 'middle', spacing: 1 })
+    if (r.move) text(ctx, `${r.move > 0 ? '▲' : '▼'}${Math.abs(r.move)}`, rx + colW - 110, cy + 2, { font: disp(800)(tall ? 36 : 28), color: r.move > 0 ? C.lime : C.live, align: 'right', baseline: 'middle' })
+    text(ctx, String(r.pts), rx + colW, cy + 2, { font: disp(800)(tall ? 52 : 40), color: C.ink, align: 'right', baseline: 'middle' })
+  })
+
+  // Footer: Player of the Round and what is next.
+  const fy = tall ? bottom - 30 - footH : bottom - 30 - footH + 24
+  ctx.fillStyle = C.line; ctx.fillRect(lx, fy, tall ? W - 120 : colW, 2)
+  if (d.potr) {
+    label(ctx, 'Player of the Round', lx, fy + 34, 'left', 24)
+    text(ctx, d.potr.name.toUpperCase(), lx, fy + 80, { font: disp(800)(fit(ctx, d.potr.name.toUpperCase(), disp(800), tall ? 64 : 52, (tall ? W - 360 : colW - 120), 24)), color: C.lime, baseline: 'middle', spacing: 1 })
+    text(ctx, d.potr.rating.toFixed(1), lx + (tall ? W - 120 : colW), fy + 70, { font: disp(800)(tall ? 72 : 56), color: C.ink, align: 'right', baseline: 'middle' })
+  }
+  if (d.next) {
+    const when = d.next.deadline ? new Date(d.next.deadline).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' }) : `${d.next.games.length} games`
+    text(ctx, `NEXT: SLOT ${d.next.slot} · ${when}`.toUpperCase(), lx, fy + 136, { font: disp(700)(tall ? 34 : 28), color: C.muted, baseline: 'middle', spacing: 2 })
+  } else text(ctx, 'THAT WAS THE LAST SLOT OF THE SEASON', lx, fy + 136, { font: disp(700)(tall ? 34 : 28), color: C.muted, baseline: 'middle', spacing: 2 })
+}
+
 // ---------------------------------------------------------------- champion
 // d: { season, name, line, sub }
 function drawChampion(ctx, W, H, d) {
@@ -621,7 +678,7 @@ function drawPlayerCard(ctx, W, H, d) {
   }
 }
 
-const DRAWERS = { pcard: drawPlayerCard, rules: drawRules, timeline: drawTimeline, matchstats: drawMatchStats, h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, friendly: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
+const DRAWERS = { digest: drawDigest, pcard: drawPlayerCard, rules: drawRules, timeline: drawTimeline, matchstats: drawMatchStats, h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, friendly: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
 
 /** Draw a card onto `canvas`. kind: result | table | preview | award | slide. */
 export function renderCard(canvas, kind, data, format = 'square') {

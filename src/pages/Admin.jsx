@@ -94,6 +94,7 @@ function Reminders() {
           <div className="flex flex-wrap gap-2">
             <a className={btnPrimary} href={waLink(m.text)} target="_blank" rel="noreferrer">Open WhatsApp</a>
             <button className={btnSecondary} onClick={() => copy(m)}>{copied === m.id ? 'Copied' : 'Copy'}</button>
+            {m.card && <Link className={btnSecondary} to={m.card}>Make the picture</Link>}
           </div>
         </Card>
       ))}

@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import { Download, Share2 } from 'lucide-react'
 import { useLeague } from '../lib/League.jsx'
 import { awardChoices } from '../lib/awardList.js'
-import { computeBadges, trashTalk } from '../lib/fun.js'
+import { completeSlots, computeBadges, trashTalk } from '../lib/fun.js'
+import { buildDigest } from '../lib/digest.js'
 import { allGames, headToHead } from '../lib/matchStats.js'
 import { STAT_LABELS, timeline as buildTimeline, statsMatchScore } from '../lib/highlights.js'
 import { FACT_KINDS, computeFacts } from '../lib/facts.js'
@@ -12,7 +13,7 @@ import { ruleCards } from '../lib/rules.js'
 import { makeZip } from '../lib/zip.js'
 import { Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls, Notice } from '../components/ui.jsx'
 
-const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['pcard', 'Player card'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know'], ['friendly', 'Friendly'], ['timeline', 'Goal timeline'], ['matchstats', 'Match stats'], ['rules', 'How it works']]
+const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['digest', 'Slot digest'], ['profile', 'Player profile'], ['pcard', 'Player card'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know'], ['friendly', 'Friendly'], ['timeline', 'Goal timeline'], ['matchstats', 'Match stats'], ['rules', 'How it works']]
 
 export default function Share() {
   const { data, table, finals, awards, ratings, titleRace, nameOf, history, power, error } = useLeague()
@@ -84,6 +85,11 @@ export default function Share() {
       const ms = data.matches.filter((m) => m.slot === s)
       if (!s || !ms.length) return null
       return { season, title: `Slot ${s} results`, sub: `${ms.filter((m) => m.status === 'final').length} of ${ms.length} played`, matches: ms.map((m) => ({ no: m.no, home: nameOf(m.home), away: nameOf(m.away), hg: m.status === 'final' ? m.hg : null, ag: m.ag })) }
+    }
+    if (kind === 'digest') {
+      const done = completeSlots(data.matches)
+      const s = Number(slot) || done.at(-1)
+      return s ? buildDigest({ players: data.players, matches: data.matches, slots: data.slots, slot: s, seasonName: season }) : null
     }
     if (kind === 'pcard') {
       if (!power) return null
@@ -210,7 +216,7 @@ export default function Share() {
   }
   const pick = (k) => { setKind(k); setParams({ card: k }) }
   const slots = [...new Set(data.matches.map((m) => m.slot))]
-  const emptyText = { timeline: 'No match has a screenshot with goal times yet.', matchstats: 'No match has a screenshot with stats yet.', friendly: 'No confirmed friendlies yet.', result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.', slotresults: 'No slot has been played yet.', profile: '', titlerace: '', titlepick: 'Nobody has made a title pick yet.', champion: 'The Champion card is available once the admin finishes the season.', h2h: history ? 'Pick two players who have met. If they never have, there is nothing to show yet.' : 'Loading history…', fact: history ? 'No facts yet.' : 'Loading history…' }[kind]
+  const emptyText = { digest: 'A digest needs a slot where every game has a result.', timeline: 'No match has a screenshot with goal times yet.', matchstats: 'No match has a screenshot with stats yet.', friendly: 'No confirmed friendlies yet.', result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.', slotresults: 'No slot has been played yet.', profile: '', titlerace: '', titlepick: 'Nobody has made a title pick yet.', champion: 'The Champion card is available once the admin finishes the season.', h2h: history ? 'Pick two players who have met. If they never have, there is nothing to show yet.' : 'Loading history…', fact: history ? 'No facts yet.' : 'Loading history…' }[kind]
 
   return (
     <>
@@ -277,9 +283,9 @@ export default function Share() {
                 </div>
               </>
             )}
-            {(kind === 'preview' || kind === 'slotresults') && (
+            {(kind === 'preview' || kind === 'slotresults' || kind === 'digest') && (
               <Field label="Slot">
-                <select className={inputCls} value={slot || (kind === 'slotresults' ? Math.max(0, ...finals.map((m) => m.slot)) : nextSlot) || ''} onChange={(e) => setSlot(e.target.value)}>
+                <select className={inputCls} value={slot || (kind === 'digest' ? completeSlots(data.matches).at(-1) : kind === 'slotresults' ? Math.max(0, ...finals.map((m) => m.slot)) : nextSlot) || ''} onChange={(e) => setSlot(e.target.value)}>
                   {slots.map((s) => <option key={s} value={s}>Slot {s}</option>)}
                 </select>
               </Field>

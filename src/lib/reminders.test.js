@@ -4,6 +4,7 @@ import { currentSlot, reminderMessages, waLink } from './reminders.js'
 const nameOf = (id) => id.toUpperCase()
 const m = (no, slot, home, away, hg = null, ag = null) => ({ id: `m${no}`, no, slot, home, away, hg, ag, status: hg == null ? 'scheduled' : 'final' })
 const data = {
+  players: ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id.toUpperCase() })),
   matches: [m(1, 1, 'a', 'b', 2, 0), m(2, 1, 'c', 'd', 1, 1), m(3, 2, 'a', 'c'), m(4, 2, 'b', 'd')],
   slots: [{ slot: 1, startedAt: 'x' }, { slot: 2, startedAt: null, deadline: '2026-12-20T20:00:00Z' }],
   submissions: [{ matchId: 'm4' }],
@@ -22,6 +23,7 @@ describe('reminders', () => {
     expect(r[1].text).not.toContain('B v D')
     expect(r[2].text).toContain('A 2-0 B')
     expect(r[2].text).toContain('1. A · 3 pts (+2)')
+    expect(r[2].title).toBe('Slot 1 digest'); expect(r[2].card).toBe('/share?card=digest&slot=1')
   })
   it('warns about forfeits after the deadline', () => {
     const r = reminderMessages({ data, table, nameOf, url: 'u', now: Date.parse('2026-12-21T00:00:00Z') })
