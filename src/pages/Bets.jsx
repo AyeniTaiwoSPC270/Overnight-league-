@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
-import { Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
+import { Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls, Notice } from '../components/ui.jsx'
 import { Chip } from '../components/OddsChips.jsx'
 import { Count } from '../components/Motion.jsx'
 import { MAX_LEGS, MIN_STAKE, PICK_LABEL, START_COINS, checkSlip, combinedOdds, payout, slipState, wallet } from '../lib/bets.js'
+import { celebrate } from '../lib/celebrate.js'
 
 const key = (l) => `${l.matchId}:${l.market}`
 
@@ -75,7 +76,7 @@ function Slip({ legs, setLegs, free, playerId, pin }) {
       const wire = (l) => ({ match: l.matchId, market: l.market, pick: l.pick })
       if (multi) await actions.placeBet({ seasonId: data.season.id, playerId, pin, stake: n, legs: legs.map(wire) })
       else for (const l of legs) await actions.placeBet({ seasonId: data.season.id, playerId, pin, stake: n, legs: [wire(l)] })
-      setLegs([]); setMsg({ ok: true, text: 'Bet placed. Good luck.' })
+      setLegs([]); setMsg({ ok: true, text: 'Bet placed. Good luck.' }); celebrate()
     } catch (x) { setMsg({ ok: false, text: x.message }) } finally { setBusy(false) }
   }
   const label = (l) => {
@@ -104,10 +105,10 @@ function Slip({ legs, setLegs, free, playerId, pin }) {
           </div>
           <p className="text-[14px]">Total stake <b>{total}</b> · {multi ? `combined odds ${odds?.toFixed(2)}` : 'singles'} · returns <b className="text-lime">{ret}</b> if {multi ? 'every pick wins' : 'they all win'}</p>
           {err && <p className="text-ink-muted text-[13px]">{err}</p>}
-          <button className={btnPrimary} disabled={Boolean(err) || busy} onClick={place}>Place bet</button>
+          <button className={btnPrimary} aria-busy={busy} disabled={Boolean(err) || busy} onClick={place}>Place bet</button>
         </div>
       )}
-      {msg && <p role="alert" className={`mt-3 ${msg.ok ? 'text-lime' : 'text-live'}`}>{msg.text}</p>}
+      <Notice msg={msg} className="mt-3" />
     </Card>
   )
 }
@@ -159,7 +160,7 @@ export default function Bets() {
           )}
 
           {!live && <Card><Empty>This season is finished, so betting is closed. Below are the final standings and what the odds were.</Empty></Card>}
-          {live && !slots.length && <Card><Empty>No games are open for betting. The admin publishes the odds, and a slot closes when it starts.</Empty></Card>}
+          {live && !slots.length && <Card><Empty title="No games open">The admin publishes the odds, and a slot closes when it starts. Check back before the next slot.</Empty></Card>}
           {live && slots.map((slot) => (
             <Card key={slot} title={`Slot ${slot}`} right="Betting open">
               {open.filter((m) => m.slot === slot).map((m) => {
@@ -190,7 +191,7 @@ export default function Bets() {
       </div>
       {/* On a phone the slip is below the games, so a bar follows the player down the page and jumps to it. */}
       {who && live && legs.length > 0 && (
-        <a href="#slip" className="lg:hidden fixed bottom-3 left-3 right-3 z-20 display bg-lime text-bg rounded-[6px] h-12 px-4 flex items-center justify-between tracking-[0.06em]">
+        <a href="#slip" className="lg:hidden fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] sm:bottom-3 left-3 right-3 z-20 display bg-lime text-bg rounded-[6px] h-12 px-4 flex items-center justify-between tracking-[0.06em]">
           <span>{legs.length} pick{legs.length > 1 ? 's' : ''} · odds {combinedOdds(legs).toFixed(2)}</span><span>View slip ↓</span>
         </a>
       )}

@@ -6,7 +6,7 @@ import { useLeague } from '../lib/League.jsx'
 import { allGames } from '../lib/matchStats.js'
 import { quickestGoals, statAwards, statBoard, storyBoard, withStats } from '../lib/gameStats.js'
 import { STAT_LABELS } from '../lib/highlights.js'
-import { Card, Loading, PageTitle } from '../components/ui.jsx'
+import { Card, Empty, Loading, PageTitle } from '../components/ui.jsx'
 
 export default function Stats() {
   const { data, history, nameOf, error } = useLeague()
@@ -22,7 +22,7 @@ export default function Stats() {
     <>
       <PageTitle title="Match stats" sub={`${games.length} game${games.length === 1 ? '' : 's'} with a highlights screenshot`} />
       {games.length === 0 ? (
-        <Card><p className="text-ink-muted">No stats yet. When you submit a score, snap the match highlights screen and upload it: goal times and stats appear here once the admin approves the result.</p><p className="mt-2"><Link to="/submit" className="text-brand-bright">Submit a score</Link></p></Card>
+        <Card><Empty title="No stats yet" action={{ to: '/submit', label: 'Submit a score' }}>When you submit a score, add a picture of the match highlights screen. Goal times and stats appear here once the admin approves the result.</Empty></Card>
       ) : (
         <div className="space-y-4">
           <Card title="Awards">

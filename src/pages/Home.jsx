@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
-import { Badge, Card, Empty, Loading, PageTitle, ScoreStrip } from '../components/ui.jsx'
+import { Badge, Card, Empty, Loading, PageTitle, ScoreStrip, Notice } from '../components/ui.jsx'
 import LeagueTable from '../components/LeagueTable.jsx'
 import { MatchRow } from './Fixtures.jsx'
 import { awardRows } from '../lib/awardList.js'
@@ -45,7 +45,7 @@ function EventFlyer() {
             <button onClick={share} className="display bg-lime text-bg rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center">Share flyer</button>
             <a href={FLYER.src} download="overnight-league-flyer.jpg" className="display bg-raised text-ink border border-line rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center">Download</a>
           </div>
-          {msg && <p role="status" className="text-ink-muted text-[13px]">{msg}</p>}
+          <Notice msg={msg} />
         </div>
       </div>
     </Card>

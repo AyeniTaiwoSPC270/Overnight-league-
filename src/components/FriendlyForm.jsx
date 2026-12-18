@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
 import { statsMatchScore } from '../lib/highlights.js'
-import { Card, Field, btnPrimary, inputCls } from './ui.jsx'
+import { Card, Field, btnPrimary, inputCls, Notice } from './ui.jsx'
 import HighlightsUpload from './HighlightsUpload.jsx'
+import { celebrate } from '../lib/celebrate.js'
 
 export default function FriendlyForm() {
   const { data, nameOf, actions } = useLeague()
@@ -27,6 +28,7 @@ export default function FriendlyForm() {
       // Stats are stored with the submitter as "home", so they only stay if the typed score still agrees with them.
       const keep = shot?.stats && statsMatchScore(shot.stats, Number(mine), Number(theirs))
       await actions.friendlySubmit({ playerId: me, pin, opponentId: opp, myGoals: Number(mine), theirGoals: Number(theirs), stats: keep ? shot.stats : null, imagePath: keep ? imagePath : null })
+      celebrate({ pieces: 45 })
       setMsg({ ok: true, text: `Logged. ${nameOf(me)} ${mine}–${theirs} ${nameOf(opp)} is in the friendly table.` })
       setMine(''); setTheirs(''); setPin(''); setShot(null); setShotKey((k) => k + 1)
     } catch (err) { setMsg({ ok: false, text: err.message }) } finally { setBusy(false) }
@@ -44,9 +46,9 @@ export default function FriendlyForm() {
             <Field label="My PIN"><input className={inputCls} type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
             <HighlightsUpload key={shotKey} playerId={me} pin={pin} uploaderIsHome hint={!me ? 'Pick your name first.' : pin.length < 4 ? 'Enter your PIN first.' : ''}
               onResult={(r) => { setShot(r); if (r.hg != null && r.ag != null) { setMine(String(r.hg)); setTheirs(String(r.ag)) } }} onClear={() => setShot(null)} />
-            <button className={btnPrimary} disabled={!ready || busy}>{busy ? 'Logging…' : 'Log friendly'}</button>
+            <button className={btnPrimary} aria-busy={busy} disabled={!ready || busy}>{busy ? 'Logging…' : 'Log friendly'}</button>
           </form>
-          {msg && <p role="status" className={`mt-3 ${msg.ok ? 'text-lime' : 'text-red-400'}`}>{msg.text}</p>}
+          <Notice msg={msg} className="mt-3" />
         </Card>
   )
 }

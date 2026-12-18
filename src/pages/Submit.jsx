@@ -4,7 +4,8 @@ import { useLeague } from '../lib/League.jsx'
 import { statsMatchScore } from '../lib/highlights.js'
 import FriendlyForm from '../components/FriendlyForm.jsx'
 import HighlightsUpload from '../components/HighlightsUpload.jsx'
-import { BackBar, Field, Loading, btnPrimary, inputCls } from '../components/ui.jsx'
+import { Field, Loading, PageTitle, btnPrimary, inputCls, scoreInputCls, Notice } from '../components/ui.jsx'
+import { celebrate } from '../lib/celebrate.js'
 
 export default function Submit() {
   const { data, nameOf, actions, error } = useLeague()
@@ -37,19 +38,21 @@ export default function Submit() {
       const imagePath = shot?.blob ? await actions.uploadHighlight(shot.blob) : null
       const keep = shot?.stats && statsMatchScore(shot.stats, Number(hg), Number(ag))
       await actions.submitScore({ matchId, playerId, pin, hg: Number(hg), ag: Number(ag), homeClub, awayClub, stats: keep ? shot.stats : null, imagePath: keep ? imagePath : null })
+      celebrate()
       setMsg({ ok: true, text: `Match ${match.no} sent. It shows as PENDING until the admin approves it.` })
       setHg(''); setAg(''); setPin(''); setShot(null); setShotKey((k) => k + 1)
     } catch (x) { setMsg({ ok: false, text: x.message }) } finally { setBusy(false) }
   }
-  const scoreCls = 'w-full h-16 bg-bg border border-line rounded-[6px] text-center display text-[48px] text-lime'
+  const scoreCls = `w-full h-16 text-[48px] ${scoreInputCls}`
   const valid = match && hg !== '' && ag !== '' && playerId && pin.length >= 4
 
   return (
     <div className="max-w-md mx-auto">
-      <BackBar title="Submit score" />
-      <div className="grid grid-cols-2 gap-2 mb-4">
+      <PageTitle title="Submit score" sub={friendly ? 'Friendly' : 'League match'} />
+      <div className="relative grid grid-cols-2 p-1 mb-4 bg-raised border border-line rounded-[8px]">
+        <span aria-hidden className="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] bg-brand rounded-[6px] transition-transform duration-300 ease-[cubic-bezier(0.2,0.9,0.3,1.2)]" style={{ transform: `translateX(${friendly ? '100%' : '0'})` }} />
         {[[false, 'League match'], [true, 'Friendly']].map(([v, t]) => (
-          <button key={t} type="button" onClick={() => setFriendly(v)} className={`display h-11 rounded-[2px] tracking-[0.08em] ${friendly === v ? 'bg-brand text-ink' : 'bg-raised text-ink-muted'}`}>{t}</button>
+          <button key={t} type="button" aria-pressed={friendly === v} onClick={() => setFriendly(v)} className={`relative display h-10 rounded-[6px] tracking-[0.08em] transition-colors duration-200 ${friendly === v ? 'text-ink' : 'text-ink-muted'}`}>{t}</button>
         ))}
       </div>
       {friendly ? (
@@ -104,8 +107,8 @@ export default function Submit() {
           hint={!match ? 'Pick a match first.' : !playerId ? 'Pick your name first.' : pin.length < 4 ? 'Enter your PIN first.' : ''}
           onResult={(r) => { setShot(r); if (r.hg != null && r.ag != null) { setHg(String(r.hg)); setAg(String(r.ag)) } }} onClear={() => setShot(null)} />
 
-        {msg && <p role="alert" className={msg.ok ? 'text-lime' : 'text-live'}>{msg.text}</p>}
-        <button className={`${btnPrimary} w-full`} disabled={!valid || busy}>{busy ? 'Sending…' : 'Send for approval'}</button>
+        <Notice msg={msg} />
+        <button className={`${btnPrimary} w-full`} aria-busy={busy} disabled={!valid || busy}>{busy ? 'Sending…' : 'Send for approval'}</button>
         <p className="text-ink-muted text-[13px]">Shows as PENDING until the admin approves it. It won't count on the table before then. Forgot your PIN? Ask the admin to reset it. <Link to="/fixtures" className="text-brand-bright">See fixtures</Link></p>
       </form>
       )}

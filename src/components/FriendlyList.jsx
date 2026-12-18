@@ -2,10 +2,11 @@
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import GameStatsView from './GameStatsView.jsx'
+import { Empty } from './ui.jsx'
 
 export default function FriendlyList({ items }) {
   const { nameOf } = useLeague()
-  if (!items.length) return <p className="text-ink-muted">No friendlies yet.</p>
+  if (!items.length) return <Empty>Friendly results will be listed here.</Empty>
   return items.map((f) => (
     <div key={f.id} className="border-t border-line first:border-t-0">
     <p className="flex items-center gap-2 py-1.5">

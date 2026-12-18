@@ -75,3 +75,62 @@ export function Floaters({ seed = 1, count = 6, color = 'currentColor' }) {
     </div>
   )
 }
+
+// Rows that already have their own entrance (league table rows, recap pieces) are left alone.
+const OWN = /(^|\s)(mo-row|mo-pop|mo-bar|rc-[a-z-]+)(\s|$)/
+const MAX_STAGGER = 14
+
+/** The list inside a card: table rows, or the children of the card body (looking through single wrappers). */
+function listOf(card) {
+  if (card.hasAttribute('data-mo-list')) return [...card.children]
+  const rows = [...card.querySelectorAll('tbody')].flatMap((tb) => [...tb.children])
+  if (rows.length) return rows
+  let body = card.querySelector(':scope > div:last-child')
+  for (let depth = 0; body && body.children.length === 1 && depth < 3; depth++) body = body.children[0]
+  return body && body.children.length >= 2 ? [...body.children] : []
+}
+
+/**
+ * Site-wide motion, set up once per page by the Layout. Each card waits until it scrolls into view, then rises in
+ * and its rows follow one after another. Cards reached later in a scroll come in at once (no leftover delay),
+ * and rows added later by a live update slide in on their own.
+ */
+export function useSiteMotion(key) {
+  useEffect(() => {
+    const main = document.querySelector('main.mo-page')
+    if (!main || typeof IntersectionObserver === 'undefined') return undefined
+    document.documentElement.classList.add('mo-js')
+    const start = performance.now()
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue
+        if (performance.now() - start > 900) e.target.classList.add('mo-late')
+        e.target.classList.add('mo-seen')
+        io.unobserve(e.target)
+      }
+    }, { rootMargin: '0px' })
+    const mark = (el, i) => {
+      if (OWN.test(el.className?.baseVal ?? el.className ?? '')) return
+      el.classList.add('mo-item'); el.style.setProperty('--i', Math.min(i, MAX_STAGGER))
+    }
+    const tag = (card) => {
+      if (card.dataset.mo) return
+      card.dataset.mo = '1'
+      listOf(card).forEach(mark)
+      io.observe(card)
+    }
+    const SEL = '.mo-card, [data-mo-list]'
+    main.querySelectorAll(SEL).forEach(tag)
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) for (const n of m.addedNodes) {
+        if (n.nodeType !== 1) continue
+        if (n.matches(SEL)) tag(n)
+        n.querySelectorAll(SEL).forEach(tag)
+        // A new row in a list that was already staggered: let it slide in by itself.
+        if (!n.classList.contains('mo-item') && [...(n.parentElement?.children || [])].some((s) => s !== n && s.classList.contains('mo-item'))) mark(n, 0)
+      }
+    })
+    mo.observe(main, { childList: true, subtree: true })
+    return () => { io.disconnect(); mo.disconnect() }
+  }, [key])
+}

@@ -1,33 +1,52 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom'
-import { ArrowLeft, Lock } from 'lucide-react'
+import { Lock, House, ListOrdered, CalendarDays, Target, LayoutGrid, Users, Swords, BarChart3, Handshake, Trophy, Coins, Flag, Archive, Infinity as AllTimeIcon, Crown, Share2, Shield, X, CheckCircle2, AlertTriangle, Inbox } from 'lucide-react'
 import { useLeague } from '../lib/League.jsx'
+import { useSiteMotion } from './Motion.jsx'
 
 const ic = { size: 20, strokeWidth: 1.75 }
 
 const NAV = [['/', 'Home'], ['/table', 'Table'], ['/fixtures', 'Fixtures'], ['/players', 'Players'], ['/h2h', 'Head-to-head'], ['/stats', 'Stats'], ['/friendlies', 'Friendlies'], ['/awards', 'Awards'], ['/predictions', 'Predictions'], ['/bets', 'Bets'], ['/title-race', 'Title race'], ['/seasons', 'Seasons'], ['/all-time', 'All-time'], ['/hall-of-fame', 'Hall of fame'], ['/share', 'Share'], ['/admin', 'Admin']]
 
+const ICON = { '/': House, '/table': ListOrdered, '/fixtures': CalendarDays, '/players': Users, '/h2h': Swords, '/stats': BarChart3, '/friendlies': Handshake, '/awards': Trophy, '/predictions': Target, '/bets': Coins, '/title-race': Flag, '/seasons': Archive, '/all-time': AllTimeIcon, '/hall-of-fame': Crown, '/share': Share2, '/admin': Shield }
+// Phone tab bar: four pages always one tap away, the rest in the More sheet.
+const TABS = [['/', 'Home'], ['/table', 'Table'], ['/fixtures', 'Fixtures'], ['/predictions', 'Predict']]
+const MORE = NAV.filter(([to]) => !TABS.some(([t]) => t === to))
+
 export function Layout() {
   const { isDemo, adminPin, lockAdmin } = useLeague()
   // Keying the page by its path remounts it on every tab change, so its entrance animation plays again.
   const { pathname } = useLocation()
+  const [more, setMore] = useState(false)
+  useSiteMotion(pathname)
+  usePressTracker()
+  useEffect(() => { setMore(false); window.scrollTo({ top: 0 }) }, [pathname])
+  useEffect(() => {
+    if (!more) return undefined
+    const esc = (e) => e.key === 'Escape' && setMore(false)
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [more])
+  const section = '/' + pathname.split('/')[1]
+  const tabIndex = TABS.findIndex(([to]) => to === section)
+  const inMore = MORE.some(([to]) => to === section) // Submit and match pages belong to neither: no tab lights up
   const link = ({ isActive }) =>
     `mo-nav inline-flex items-center px-3 h-11 text-[15px] tracking-[0.08em] whitespace-nowrap ${isActive ? 'active bg-ink text-brand' : 'text-ink hover:bg-white/10'}`
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="bg-brand">
+      <header className="bg-brand [view-transition-name:site-header]">
         <div className="mx-auto max-w-[1280px] px-4 flex items-center justify-between gap-4 h-14">
-          <Link to="/" className="display text-[24px] leading-none tracking-wide text-ink flex items-center">Overnight League</Link>
+          <Link to="/" viewTransition className="display text-[24px] leading-none tracking-wide text-ink flex items-center">Overnight League</Link>
           <div className="flex items-center gap-2">
-            {adminPin && <button onClick={lockAdmin} className="label !text-ink flex items-center gap-1 px-2"><Lock {...ic} /> Lock admin</button>}
-            <Link to="/submit" className="mo-breathe display bg-lime text-bg px-4 h-11 inline-flex items-center rounded-[6px] tracking-[0.08em] text-[15px]">Submit score</Link>
+            {adminPin && <button onClick={lockAdmin} className="label !text-ink flex items-center gap-1 px-2"><Lock {...ic} /> <span className="hidden sm:inline">Lock admin</span></button>}
+            <Link to="/submit" viewTransition className="mo-breathe display bg-lime text-bg px-4 h-11 inline-flex items-center rounded-[6px] tracking-[0.08em] text-[15px]">Submit score</Link>
           </div>
         </div>
-        {/* Nav scrolls sideways on a phone */}
-        <nav className="bg-brand border-t border-white/15">
-          <div className="mx-auto max-w-[1280px] px-2 flex overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)] sm:[mask-image:none]">
+        {/* Desktop and tablet: the full nav strip. Phones use the tab bar at the bottom instead. */}
+        <nav className="hidden sm:block bg-brand border-t border-white/15">
+          <div className="mx-auto max-w-[1280px] px-2 flex overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)] xl:[mask-image:none]">
             {NAV.map(([to, label]) => (
-              <NavLink key={to} to={to} end={to === '/'} className={link}>
+              <NavLink key={to} to={to} end={to === '/'} viewTransition className={link}>
                 <span className="display">{label}</span>
               </NavLink>
             ))}
@@ -37,9 +56,52 @@ export function Layout() {
       <main key={pathname.split('/')[1]} className="mo-page flex-1 mx-auto w-full max-w-[1280px] px-4 py-6">
         <Outlet />
       </main>
-      <footer className="border-t border-line text-ink-muted text-[13px] py-4 text-center">
+      <footer className="border-t border-line text-ink-muted text-[13px] pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:pb-4 px-4 text-center">
         {isDemo ? 'Demo data. Nothing is saved to a server. Admin PIN 1234, player PIN 1111.' : 'Overnight League'}
       </footer>
+
+      {/* Phone tab bar */}
+      <nav aria-label="Main" className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur border-t border-line pb-[env(safe-area-inset-bottom)] [view-transition-name:tab-bar]">
+        <div className="relative grid grid-cols-5">
+          {/* The lime marker glides to the active tab */}
+          <span aria-hidden className={`mo-tab-marker absolute top-0 h-[3px] w-[20%] bg-lime ${inMore || more || tabIndex >= 0 ? '' : 'opacity-0'}`} style={{ transform: `translateX(${(inMore || more ? 4 : Math.max(0, tabIndex)) * 100}%)` }} />
+          {TABS.map(([to, label]) => {
+            const Icon = ICON[to]
+            return (
+              <NavLink key={to} to={to} end={to === '/'} viewTransition className={({ isActive }) => `mo-tab flex flex-col items-center justify-center gap-0.5 h-16 ${isActive ? 'active text-lime' : 'text-ink-muted'}`}>
+                <Icon size={22} strokeWidth={1.9} />
+                <span className="display text-[12px] tracking-[0.08em]">{label}</span>
+              </NavLink>
+            )
+          })}
+          <button onClick={() => setMore((m) => !m)} aria-expanded={more} aria-controls="more-sheet" className={`mo-tab flex flex-col items-center justify-center gap-0.5 h-16 ${inMore || more ? 'active text-lime' : 'text-ink-muted'}`}>
+            <LayoutGrid size={22} strokeWidth={1.9} />
+            <span className="display text-[12px] tracking-[0.08em]">More</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* More sheet: slides up over the page, above the tab bar */}
+      <div className={`sm:hidden fixed inset-0 z-30 bg-black/60 transition-opacity duration-300 ${more ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} onClick={() => setMore(false)} aria-hidden />
+      <div id="more-sheet" role="dialog" aria-label="More pages" aria-hidden={!more} inert={!more}
+        className={`sm:hidden fixed inset-x-0 bottom-0 z-30 bg-surface border-t border-line rounded-t-[14px] pb-[calc(4rem+env(safe-area-inset-bottom)+12px)] transition-transform duration-[380ms] ease-[cubic-bezier(0.2,0.9,0.2,1)] ${more ? 'translate-y-0' : 'translate-y-full'}`}>
+        <div className="flex items-center justify-between px-4 pt-3 pb-2">
+          <span className="label">More pages</span>
+          <button onClick={() => setMore(false)} aria-label="Close" className="w-11 inline-flex items-center justify-center text-ink-muted"><X size={20} strokeWidth={1.9} /></button>
+        </div>
+        <div className="grid grid-cols-3 gap-2 px-3">
+          {MORE.map(([to, label], i) => {
+            const Icon = ICON[to]
+            return (
+              <NavLink key={to} to={to} viewTransition style={{ '--d': `${more ? 0.04 * i + 0.08 : 0}s` }}
+                className={({ isActive }) => `${more ? 'mo-sheet-item' : ''} flex flex-col items-center justify-center gap-1.5 h-20 rounded-[8px] border ${isActive ? 'border-lime text-lime bg-lime/10' : 'border-line bg-raised text-ink'}`}>
+                <Icon size={22} strokeWidth={1.8} />
+                <span className="display text-[13px] tracking-[0.06em] text-center leading-4">{label}</span>
+              </NavLink>
+            )
+          })}
+        </div>
+      </div>
     </div>
   )
 }
@@ -49,15 +111,6 @@ export function PageTitle({ title, sub }) {
     <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
       <h1 className="display text-[40px] leading-[44px]"><span className="mo-title"><span>{title}</span></span></h1>
       {sub && <p className="label">{sub}</p>}
-    </div>
-  )
-}
-
-export function BackBar({ title, to = '/' }) {
-  return (
-    <div className="bg-brand -mx-4 -mt-6 mb-6 px-4 h-14 flex items-center gap-3">
-      <Link to={to} aria-label="Back" className="inline-flex items-center justify-center w-11 text-ink"><ArrowLeft {...ic} /></Link>
-      <h1 className="display text-[24px] tracking-wide">{title}</h1>
     </div>
   )
 }
@@ -104,17 +157,90 @@ export function Streak({ streak }) {
   return <span>{streak.type} × {streak.count}</span>
 }
 
+/**
+ * A message after an action. msg: null, a plain string (neutral), or { ok, text }.
+ * Success pops in with a check and a little lime burst; an error shakes, so a repeat of the same error still shows.
+ */
+export function Notice({ msg, className = '' }) {
+  const [n, setN] = useState(0)
+  const said = typeof msg === 'string' ? msg : msg?.text
+  useEffect(() => { if (said) setN((x) => x + 1) }, [said]) // the text, not the object: re-renders must not replay it
+  if (!msg) return null
+  const { ok, text } = typeof msg === 'string' ? { ok: null, text: msg } : msg
+  if (ok === null) return <p role="status" className={`mo-fade-in text-ink-muted text-[14px] ${className}`}>{text}</p>
+  const Icon = ok ? CheckCircle2 : AlertTriangle
+  return (
+    <div key={n} role={ok ? 'status' : 'alert'} className={`${ok ? 'mo-success border-lime/50 bg-lime/10 text-lime' : 'mo-shake border-live/50 bg-live/10 text-live'} flex items-start gap-2 border rounded-[6px] px-3 py-2.5 ${className}`}>
+      <span className="relative shrink-0 mt-px">
+        <Icon size={20} strokeWidth={2} />
+        {ok && <span aria-hidden className="mo-burst">{Array.from({ length: 8 }, (_, i) => <i key={i} style={{ '--a': `${i * 45}deg` }} />)}</span>}
+      </span>
+      <span className="text-[14px] leading-5 text-ink">{text}</span>
+    </div>
+  )
+}
+
+/** Remembers the button you pressed last, so only that one shows a spinner while its action runs (aria-busy). */
+export function usePressTracker() {
+  useEffect(() => {
+    const mark = (btn) => {
+      if (!btn) return
+      document.querySelectorAll('button.mo-pressed').forEach((b) => b !== btn && b.classList.remove('mo-pressed'))
+      btn.classList.add('mo-pressed')
+    }
+    const click = (e) => mark(e.target.closest?.('button'))
+    const submit = (e) => mark(e.submitter)
+    document.addEventListener('click', click, true)
+    document.addEventListener('submit', submit, true)
+    return () => { document.removeEventListener('click', click, true); document.removeEventListener('submit', submit, true) }
+  }, [])
+}
+
+/** While the league loads: shimmering placeholders shaped like a page (title, then cards of rows). */
 export function Loading({ error }) {
-  return <p className={`py-12 text-center ${error ? 'text-live' : 'text-ink-muted'}`}>{error ? `Could not load the league: ${error}` : 'Loading…'}</p>
+  if (error) return <Empty icon="error" title="Could not load the league">{error}. Check your connection and refresh.</Empty>
+  const bar = 'mo-skel rounded-[4px]'
+  return (
+    <div role="status" aria-label="Loading" className="space-y-4">
+      <div className={`${bar} h-10 w-56`} />
+      {[5, 3, 4].map((rows, c) => (
+        <div key={c} className="bg-surface border border-line rounded-[6px] overflow-hidden">
+          <div className="mo-skel h-10 !rounded-none opacity-60" />
+          <div className="p-4 space-y-3">
+            {Array.from({ length: rows }, (_, r) => <div key={r} className={`${bar} h-5`} style={{ width: `${92 - ((r * 17 + c * 11) % 35)}%` }} />)}
+          </div>
+        </div>
+      ))}
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
 }
 
-export function Empty({ children }) {
-  return <p className="text-ink-muted py-6 text-center">{children}</p>
+/**
+ * An empty or error state: an icon, an optional short title, the line, and an optional next step.
+ * action: { to, label } for a link, or any element.
+ */
+export function Empty({ children, title, icon = 'empty', action }) {
+  const Icon = icon === 'error' ? AlertTriangle : Inbox
+  return (
+    <div className="py-8 px-4 flex flex-col items-center text-center gap-2">
+      <span className={`mo-pop inline-flex items-center justify-center w-12 h-12 rounded-full ${icon === 'error' ? 'bg-live/15 text-live' : 'bg-raised text-ink-muted'}`} style={{ '--d': '0.15s' }}>
+        <Icon size={22} strokeWidth={1.8} />
+      </span>
+      {title && <p className="display text-[20px] tracking-[0.04em]">{title}</p>}
+      {children && <p className="text-ink-muted max-w-sm">{children}</p>}
+      {action && (action.to ? <Link to={action.to} viewTransition className={`${btnSecondary} mt-2`}>{action.label}</Link> : <div className="mt-2">{action}</div>)}
+    </div>
+  )
 }
 
-export const inputCls = 'w-full bg-raised border border-line rounded-[6px] px-3 h-12 text-ink placeholder:text-ink-muted'
+const fieldBase = 'bg-raised border border-line rounded-[6px] text-ink placeholder:text-ink-muted transition-[border-color,box-shadow] duration-200 focus:border-brand-bright focus:shadow-[0_0_0_3px_rgba(107,149,255,0.25)] focus:outline-none'
+export const inputCls = `w-full ${fieldBase} px-3 h-12`
+/** The big score boxes (Submit, Predictions): same field, lime display digits. */
+export const scoreInputCls = `${fieldBase} text-center display text-lime`
 export const btnPrimary = 'display bg-brand text-ink rounded-[6px] h-12 px-5 tracking-[0.08em] text-[16px] inline-flex items-center justify-center'
 export const btnSecondary = 'display bg-raised text-ink border border-line rounded-[6px] h-11 px-4 tracking-[0.08em] text-[15px] inline-flex items-center justify-center'
+export const btnDanger = 'display bg-live text-ink rounded-[6px] h-12 px-5 tracking-[0.08em] text-[16px] inline-flex items-center justify-center'
 
 export function Field({ label, children }) {
   return (
@@ -153,8 +279,8 @@ export function AdminGate({ children }) {
         <Field label="Admin PIN">
           <input className={inputCls} type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value)} />
         </Field>
-        {err && <p className="text-live" role="alert">{err}</p>}
-        <button className={`${btnPrimary} w-full`} disabled={busy || !pin}>Unlock</button>
+        <Notice msg={err ? { ok: false, text: err } : null} />
+        <button className={`${btnPrimary} w-full`} aria-busy={busy} disabled={busy || !pin}>Unlock</button>
       </form>
     </Card>
   )

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
-import { Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
+import { Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls, Notice, scoreInputCls } from '../components/ui.jsx'
+import { celebrate } from '../lib/celebrate.js'
 
 function Board() {
   const { predictionBoard } = useLeague()
@@ -54,6 +55,7 @@ function Entry() {
         await actions.submitPrediction({ matchId: m.id, playerId, pin, hg: Number(d.hg), ag: Number(d.ag) })
         setMine((cur) => ({ ...cur, [m.id]: d })); saved++
       }
+      if (saved) celebrate({ pieces: 45 })
       setMsg({ ok: true, text: saved ? `Slot ${slot}: ${saved} prediction${saved > 1 ? 's' : ''} saved.` : `Slot ${slot}: nothing new to save.` })
     } catch (x) { setMsg({ ok: false, text: x.message }) } finally { setBusy(false) }
   }
@@ -65,9 +67,9 @@ function Entry() {
         <form onSubmit={unlock} className="grid gap-3 sm:grid-cols-3 items-end max-w-2xl">
           <Field label="I am"><select className={inputCls} value={playerId} onChange={(e) => setPlayerId(e.target.value)}><option value="">Pick your name</option>{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
           <Field label="PIN"><input className={inputCls} type="password" inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} /></Field>
-          <button className={btnPrimary} disabled={!playerId || pin.length < 4 || busy}>Unlock</button>
+          <button className={btnPrimary} aria-busy={busy} disabled={!playerId || pin.length < 4 || busy}>Unlock</button>
         </form>
-        {msg && <p role="alert" className={`mt-3 ${msg.ok ? 'text-lime' : 'text-live'}`}>{msg.text}</p>}
+        <Notice msg={msg} className="mt-3" />
         <p className="text-ink-muted text-[13px] mt-3">Predict the score of every match in a slot before it starts. 3 points for the exact score, 1 for the right result. Picks stay hidden until the slot starts.</p>
       </Card>
     )
@@ -75,7 +77,7 @@ function Entry() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between"><p>Predicting as <span className="font-semibold">{nameOf(playerId)}</span></p><button className={btnSecondary} onClick={() => { setMine(null); setPin(''); setMsg(null) }}>Switch player</button></div>
-      {msg && <p role="alert" className={msg.ok ? 'text-lime' : 'text-live'}>{msg.text}</p>}
+      <Notice msg={msg} />
       {slots.length === 0 && <Card><Empty>No open slots. Predictions lock when the admin starts a slot.</Empty></Card>}
       {slots.map((slot) => (
         <Card key={slot} title={`Slot ${slot}`} right="Open">
@@ -87,16 +89,16 @@ function Entry() {
                 <span className="text-right truncate font-semibold">{nameOf(m.home)}</span>
                 {own ? <span className="text-ink-muted text-[13px] px-2">Your match</span> : (
                   <span className="flex items-center gap-1">
-                    <input className="w-14 h-11 bg-raised border border-line rounded-[6px] text-center display text-[22px] text-lime" inputMode="numeric" aria-label={`${nameOf(m.home)} goals`} value={d.hg} onChange={(e) => set(m.id, 'hg', e.target.value)} />
+                    <input className={`w-14 h-11 text-[22px] ${scoreInputCls}`} inputMode="numeric" aria-label={`${nameOf(m.home)} goals`} value={d.hg} onChange={(e) => set(m.id, 'hg', e.target.value)} />
                     <span className="text-ink-muted">–</span>
-                    <input className="w-14 h-11 bg-raised border border-line rounded-[6px] text-center display text-[22px] text-lime" inputMode="numeric" aria-label={`${nameOf(m.away)} goals`} value={d.ag} onChange={(e) => set(m.id, 'ag', e.target.value)} />
+                    <input className={`w-14 h-11 text-[22px] ${scoreInputCls}`} inputMode="numeric" aria-label={`${nameOf(m.away)} goals`} value={d.ag} onChange={(e) => set(m.id, 'ag', e.target.value)} />
                   </span>
                 )}
                 <span className="truncate font-semibold">{nameOf(m.away)}</span>
               </div>
             )
           })}
-          <div className="pt-3"><button className={btnPrimary} disabled={busy} onClick={() => saveSlot(slot)}>Save slot {slot}</button></div>
+          <div className="pt-3"><button className={btnPrimary} aria-busy={busy} disabled={busy} onClick={() => saveSlot(slot)}>Save slot {slot}</button></div>
         </Card>
       ))}
     </div>
@@ -153,7 +155,7 @@ function TitlePick() {
   const leader = table?.[0]?.mp ? table[0] : null
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setMsg(null)
-    try { await actions.setTitlePick({ seasonId: data.season.id, playerId, pin, pickId }); setMsg({ ok: true, text: `Saved. You back ${nameOf(pickId)}.` }) }
+    try { await actions.setTitlePick({ seasonId: data.season.id, playerId, pin, pickId }); celebrate({ pieces: 45 }); setMsg({ ok: true, text: `Saved. You back ${nameOf(pickId)}.` }) }
     catch (x) { setMsg({ ok: false, text: x.message }) } finally { setBusy(false) }
   }
   return (
@@ -172,10 +174,10 @@ function TitlePick() {
           <Field label="You"><select className={inputCls} value={playerId} onChange={(e) => setPlayerId(e.target.value)} required><option value="">Choose</option>{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
           <Field label="PIN"><input className={inputCls} type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} required /></Field>
           <Field label="Champion"><select className={inputCls} value={pickId} onChange={(e) => setPickId(e.target.value)} required><option value="">Choose</option>{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-          <button className={btnPrimary} disabled={busy || !playerId || !pin || !pickId}>Save pick</button>
+          <button className={btnPrimary} aria-busy={busy} disabled={busy || !playerId || !pin || !pickId}>Save pick</button>
         </form>
       ) : <p className="text-ink-muted">The season is finished, so picks are closed.</p>}
-      {msg && <p className={`mt-3 ${msg.ok ? 'text-lime' : 'text-live'}`}>{msg.text}</p>}
+      <Notice msg={msg} className="mt-3" />
       {picks.length > 0 && <p className="mt-3"><Link to="/share?card=titlepick" className="text-brand-bright">Make a share card</Link></p>}
     </Card>
   )

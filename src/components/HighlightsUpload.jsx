@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
 import { mergeReadings, readingToStats, readingWeight } from '../lib/highlights.js'
 import { shrinkImage } from '../lib/imageResize.js'
-import { Field, btnPrimary, btnSecondary, inputCls } from './ui.jsx'
+import { Field, btnPrimary, btnSecondary, inputCls, Notice } from './ui.jsx'
 
 const MAX_PICTURES = 6
 
@@ -114,9 +114,9 @@ export default function HighlightsUpload({ playerId, pin, uploaderIsHome, hint =
           <div className="h-2 rounded-[2px] bg-raised overflow-hidden"><div className="h-full bg-lime transition-[width] duration-200" style={{ width: `${run.pct}%` }} /></div>
         </div>
       )}
-      {run.done && !run.error && <p role="status" className="text-lime">Read it. Check the score above before you send.</p>}
+      <Notice msg={run.done && !run.error ? { ok: true, text: 'Read it. Check the score above before you send.' } : null} />
       {run.warnings.map((w) => <p key={w} className="text-live text-[13px]">{w}</p>)}
-      {run.error && <p role="alert" className="text-red-400 text-[13px]">{run.error}</p>}
+      <Notice msg={run.error ? { ok: false, text: run.error } : null} />
     </div>
   )
 }

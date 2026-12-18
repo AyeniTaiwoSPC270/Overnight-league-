@@ -5,7 +5,7 @@ import { useLeague } from '../lib/League.jsx'
 import { friendlyGames, friendlyPlayers } from '../lib/friendlies.js'
 import { computeTable } from '../lib/stats.js'
 import { Link } from 'react-router-dom'
-import { Card, Loading, inputCls } from '../components/ui.jsx'
+import { Card, Empty, Loading, PageTitle, btnPrimary, inputCls } from '../components/ui.jsx'
 import LeagueTable from '../components/LeagueTable.jsx'
 import Matchup from '../components/Matchup.jsx'
 import FriendlyList from '../components/FriendlyList.jsx'
@@ -28,12 +28,12 @@ export default function Friendlies() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="display text-[40px] leading-none">Friendlies</h1>
-        <p className="text-ink-muted mt-1">Play each other any time. One of you logs the score and it counts straight away. Friendlies never count towards the league, odds or awards.</p>
-        <p className="mt-3"><Link to="/submit?type=friendly" className="display inline-flex items-center h-11 px-4 rounded-[6px] bg-brand text-ink tracking-[0.08em]">Log a friendly</Link></p>
+        <PageTitle title="Friendlies" sub="Never counts towards the league" />
+        <p className="text-ink-muted -mt-3">Play each other any time. One of you logs the score and it counts straight away. Friendlies never count towards the league, odds or awards.</p>
+        <p className="mt-3"><Link to="/submit?type=friendly" viewTransition className={btnPrimary}>Log a friendly</Link></p>
       </div>
       <Card title="Friendly table" pad={false}>
-        {table.length === 0 || table[0].mp === 0 ? <p className="p-4 text-ink-muted">No confirmed friendlies yet.</p> : <LeagueTable rows={table} full />}
+        {table.length === 0 || table[0].mp === 0 ? <Empty title="No friendlies yet">Play anyone in the league and log the score. It shows up here straight away.</Empty> : <LeagueTable rows={table} full />}
       </Card>
       <Card title="Results" right={`${confirmed.length}`}>
         <FriendlyList items={confirmed} />

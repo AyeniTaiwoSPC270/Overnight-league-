@@ -113,7 +113,7 @@ export default function Players() {
   return (
     <>
       <PageTitle title="Players" sub={`${data.players.length} in the league`} />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div data-mo-list className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {table.map((r) => (
           <Link key={r.id} to={`/players/${r.id}`} className="block bg-surface border border-line rounded-[6px] p-4 hover:bg-raised">
             <div className="flex justify-between"><p className="display text-[22px]">{r.name}</p><Badge kind="ft">#{r.pos}</Badge></div>

@@ -10,7 +10,7 @@ import { FACT_KINDS, computeFacts } from '../lib/facts.js'
 import { FORMATS, loadFonts, renderCard } from '../lib/cards.js'
 import { ruleCards } from '../lib/rules.js'
 import { makeZip } from '../lib/zip.js'
-import { Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
+import { Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls, Notice } from '../components/ui.jsx'
 
 const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['profile', 'Player profile'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know'], ['friendly', 'Friendly'], ['timeline', 'Goal timeline'], ['matchstats', 'Match stats'], ['rules', 'How it works']]
 
@@ -307,7 +307,7 @@ export default function Share() {
             <button className={`${btnPrimary} gap-2`} onClick={share} disabled={!blob}><Share2 size={20} strokeWidth={1.75} /> Share</button>
             <button className={`${btnSecondary} gap-2`} onClick={download} disabled={!blob}><Download size={20} strokeWidth={1.75} /> Download PNG</button>
           </div>
-          {msg && <p role="status" className="text-ink-muted">{msg}</p>}
+          <Notice msg={msg} />
         </div>
 
         <div>

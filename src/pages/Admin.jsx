@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { oddsFromResults } from '../lib/odds.js'
 import GameStatsView from '../components/GameStatsView.jsx'
-import { AdminGate, Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
+import { AdminGate, Badge, Card, Empty, Field, Loading, Notice, PageTitle, btnDanger, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
 const TABS = ['Approvals', 'Results', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons']
 
@@ -14,13 +14,14 @@ function useRun() {
   const run = async (fn) => { setErr(''); setBusy(true); try { await fn() } catch (e) { setErr(e.message) } finally { setBusy(false) } }
   return { err, busy, run }
 }
-const Err = ({ err }) => (err ? <p className="text-live" role="alert">{err}</p> : null)
+const Err = ({ err }) => <Notice msg={err ? { ok: false, text: err } : null} />
+const Done = ({ text, className = '' }) => <Notice msg={text ? { ok: true, text } : null} className={className} />
 
 function Approvals() {
   const { data, nameOf, adminPin, actions } = useLeague()
   const { err, busy, run } = useRun()
   const [editing, setEditing] = useState(null) // { id, hg, ag }
-  if (!data.submissions.length) return <Card><Empty>Nothing waiting for approval.</Empty></Card>
+  if (!data.submissions.length) return <Card><Empty title="All clear">Nothing waiting for approval.</Empty></Card>
   return (
     <div className="space-y-3">
       <Err err={err} />
@@ -39,12 +40,12 @@ function Approvals() {
             )}
             <div className="flex flex-wrap gap-2">
               {ed ? (<>
-                <button className={btnPrimary} disabled={busy || ed.hg === '' || ed.ag === ''} onClick={() => run(async () => { await actions.editApprove(s.id, adminPin, { hg: +ed.hg, ag: +ed.ag, homeClub: s.homeClub, awayClub: s.awayClub }); setEditing(null) })}>Save and approve</button>
+                <button className={btnPrimary} aria-busy={busy} disabled={busy || ed.hg === '' || ed.ag === ''} onClick={() => run(async () => { await actions.editApprove(s.id, adminPin, { hg: +ed.hg, ag: +ed.ag, homeClub: s.homeClub, awayClub: s.awayClub }); setEditing(null) })}>Save and approve</button>
                 <button className={btnSecondary} onClick={() => setEditing(null)}>Cancel</button>
               </>) : (<>
-                <button className={btnPrimary} disabled={busy} onClick={() => run(() => actions.approve(s.id, adminPin))}>Approve</button>
+                <button className={btnPrimary} aria-busy={busy} disabled={busy} onClick={() => run(() => actions.approve(s.id, adminPin))}>Approve</button>
                 <button className={btnSecondary} onClick={() => setEditing({ id: s.id, hg: String(s.hg), ag: String(s.ag) })}>Edit</button>
-                <button className={btnSecondary} disabled={busy} onClick={() => run(() => actions.reject(s.id, adminPin))}>Reject</button>
+                <button className={btnSecondary} aria-busy={busy} disabled={busy} onClick={() => run(() => actions.reject(s.id, adminPin))}>Reject</button>
               </>)}
             </div>
           </Card>
@@ -78,8 +79,8 @@ function Results() {
         <p className="text-[13px] text-ink-muted">Forfeit or no-show: enter 0–3 against the player who missed the slot. A freeze or disconnect: just don't approve the abandoned score and replay.</p>
         <Err err={err} />
         <div className="flex gap-2">
-          <button className={btnPrimary} disabled={!m || hg === '' || ag === '' || busy} onClick={() => run(() => actions.setResult(m.id, adminPin, { hg: +hg, ag: +ag, homeClub: m.homeClub, awayClub: m.awayClub }))}>Save result</button>
-          {m?.status === 'final' && <button className={btnSecondary} disabled={busy} onClick={() => run(() => actions.clearResult(m.id, adminPin))}>Undo result</button>}
+          <button className={btnPrimary} aria-busy={busy} disabled={!m || hg === '' || ag === '' || busy} onClick={() => run(() => actions.setResult(m.id, adminPin, { hg: +hg, ag: +ag, homeClub: m.homeClub, awayClub: m.awayClub }))}>Save result</button>
+          {m?.status === 'final' && <button className={btnSecondary} aria-busy={busy} disabled={busy} onClick={() => run(() => actions.clearResult(m.id, adminPin))}>Undo result</button>}
         </div>
       </div>
     </Card>
@@ -97,8 +98,8 @@ function PlayerRow({ p }) {
   return (
     <Card title={p.name} right={done}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Name"><div className="flex gap-2"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /><button className={btnSecondary} disabled={busy || name === p.name} onClick={() => ok('Renamed', () => actions.renamePlayer(p.id, name, adminPin))}>Save</button></div></Field>
-        <Field label="New PIN (4 to 6 digits)"><div className="flex gap-2"><input className={inputCls} inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} /><button className={btnSecondary} disabled={busy || pin.length < 4} onClick={() => ok('PIN set', async () => { await actions.resetPin(p.id, pin, adminPin); setPin('') })}>Set</button></div></Field>
+        <Field label="Name"><div className="flex gap-2"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /><button className={btnSecondary} aria-busy={busy} disabled={busy || name === p.name} onClick={() => ok('Renamed', () => actions.renamePlayer(p.id, name, adminPin))}>Save</button></div></Field>
+        <Field label="New PIN (4 to 6 digits)"><div className="flex gap-2"><input className={inputCls} inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} /><button className={btnSecondary} aria-busy={busy} disabled={busy || pin.length < 4} onClick={() => ok('PIN set', async () => { await actions.resetPin(p.id, pin, adminPin); setPin('') })}>Set</button></div></Field>
         <div className="sm:col-span-2">
           <span className="label block mb-1">Clubs ({clubs.length}). You decide how many each player gets.</span>
           <div className="space-y-2">
@@ -111,7 +112,7 @@ function PlayerRow({ p }) {
           </div>
           <div className="flex gap-2 mt-2">
             <button className={btnSecondary} onClick={() => setClubs([...clubs, ''])}>Add club</button>
-            <button className={btnPrimary} disabled={busy} onClick={() => ok('Clubs saved', () => actions.setClubs(p.entryId, clubs, adminPin))}>Save clubs</button>
+            <button className={btnPrimary} aria-busy={busy} disabled={busy} onClick={() => ok('Clubs saved', () => actions.setClubs(p.entryId, clubs, adminPin))}>Save clubs</button>
           </div>
         </div>
       </div>
@@ -138,8 +139,8 @@ function BetsAdmin() {
     <Card title="Odds & bets">
       <p className="text-[13px] text-ink-muted mb-3">Coins are fake: everyone starts with 1000 and nothing real is staked. Publish the odds to open betting. Publish again after results come in to refresh them; a slot's odds freeze when you start the slot, and bets close with it. {data.slips?.length || 0} bet{data.slips?.length === 1 ? '' : 's'} placed so far.</p>
       <Err err={err} />
-      {done && <p className="text-lime mb-3">{done}</p>}
-      <button className={btnPrimary} disabled={busy || !history || !todo.length || data.season.status !== 'live'} onClick={publish}>Publish odds for {todo.length} open game{todo.length === 1 ? '' : 's'}</button>
+      <Done text={done} className="mb-3" />
+      <button className={btnPrimary} aria-busy={busy} disabled={busy || !history || !todo.length || data.season.status !== 'live'} onClick={publish}>Publish odds for {todo.length} open game{todo.length === 1 ? '' : 's'}</button>
     </Card>
   )
 }
@@ -155,7 +156,7 @@ function Slots() {
         {data.slots.map((s) => (
           <div key={s.slot} className="flex items-center justify-between border border-line rounded-[6px] px-3 py-1">
             <span className="display text-[18px]">Slot {s.slot} {s.startedAt && <Badge kind="approved">Started</Badge>}</span>
-            <button className={btnSecondary} disabled={busy} onClick={() => run(() => actions.setSlotStarted(data.season.id, s.slot, !s.startedAt, adminPin))}>{s.startedAt ? 'Undo' : 'Start'}</button>
+            <button className={btnSecondary} aria-busy={busy} disabled={busy} onClick={() => run(() => actions.setSlotStarted(data.season.id, s.slot, !s.startedAt, adminPin))}>{s.startedAt ? 'Undo' : 'Start'}</button>
           </div>
         ))}
       </div>
@@ -242,16 +243,16 @@ function FixturesAdmin() {
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="This season" className="lg:col-span-2">
         <p>{data.matches.length} matches in {data.slots.length} slots · {finals.length} played</p>
-        {done && <p className="text-lime mt-2">{done}</p>}
+        <Done text={done} className="mt-2" />
         <div className="mt-2"><Err err={err} /></div>
       </Card>
 
       <Card title="Add another cycle">
         <p className="mb-3">Adds {cycle1.length} matches in {cycleSlots} slots (cycle {nextCycle}): a copy of cycle 1 with home and away {nextCycle % 2 === 0 ? 'swapped' : 'kept as in cycle 1'}. Everyone plays everyone one more time.</p>
-        {ask !== 'cycle' ? <button className={btnPrimary} disabled={busy} onClick={() => setAsk('cycle')}>Add cycle {nextCycle}</button> : (
+        {ask !== 'cycle' ? <button className={btnPrimary} aria-busy={busy} disabled={busy} onClick={() => setAsk('cycle')}>Add cycle {nextCycle}</button> : (
           <div className="flex flex-wrap items-center gap-2">
             <span>Add {cycle1.length} matches and {cycleSlots} slots?</span>
-            <button className={btnPrimary} disabled={busy} onClick={() => ok(`Cycle ${nextCycle} added.`, () => actions.addCycle(data.season.id, adminPin))}>Yes, add</button>
+            <button className={btnPrimary} aria-busy={busy} disabled={busy} onClick={() => ok(`Cycle ${nextCycle} added.`, () => actions.addCycle(data.season.id, adminPin))}>Yes, add</button>
             <button className={btnSecondary} onClick={() => setAsk('')}>Cancel</button>
           </div>
         )}
@@ -272,16 +273,16 @@ function FixturesAdmin() {
         {dup && <p className="text-live mt-2">A player can only play once per slot.</p>}
         <div className="flex flex-wrap gap-2 mt-3">
           <button className={btnSecondary} disabled={pairs.length >= Math.floor(data.players.length / 2)} onClick={() => setPairs([...pairs, { home: '', away: '' }])}>Add match</button>
-          <button className={btnPrimary} disabled={!ready || busy} onClick={() => ok(`Slot ${lastSlot + 1} added.`, async () => { await actions.addSlot(data.season.id, pairs, adminPin); setPairs([{ home: '', away: '' }]) })}>Add slot</button>
+          <button className={btnPrimary} aria-busy={busy} disabled={!ready || busy} onClick={() => ok(`Slot ${lastSlot + 1} added.`, async () => { await actions.addSlot(data.season.id, pairs, adminPin); setPairs([{ home: '', away: '' }]) })}>Add slot</button>
         </div>
       </Card>
 
       <Card title={`Remove slot ${lastSlot}`} className="lg:col-span-2">
         <p className="mb-3">{lastPlayed ? 'The last slot has played matches, so it cannot be removed. Undo those results first (Results tab).' : 'Undo for a slot added by mistake. Only the last slot, and only if nothing in it has been played. Pending scores and predictions for it are deleted.'}</p>
-        {ask !== 'remove' ? <button className={btnSecondary} disabled={busy || lastPlayed || data.slots.length <= 1} onClick={() => setAsk('remove')}>Remove slot {lastSlot}</button> : (
+        {ask !== 'remove' ? <button className={btnSecondary} aria-busy={busy} disabled={busy || lastPlayed || data.slots.length <= 1} onClick={() => setAsk('remove')}>Remove slot {lastSlot}</button> : (
           <div className="flex flex-wrap items-center gap-2">
             <span>Delete slot {lastSlot} and its matches?</span>
-            <button className={btnPrimary} disabled={busy} onClick={() => ok(`Slot ${lastSlot} removed.`, () => actions.removeSlot(data.season.id, lastSlot, adminPin))}>Yes, remove</button>
+            <button className={btnPrimary} aria-busy={busy} disabled={busy} onClick={() => ok(`Slot ${lastSlot} removed.`, () => actions.removeSlot(data.season.id, lastSlot, adminPin))}>Yes, remove</button>
             <button className={btnSecondary} onClick={() => setAsk('')}>Cancel</button>
           </div>
         )}
@@ -292,7 +293,6 @@ function FixturesAdmin() {
 
 // Finish the current season and start the next one. The fixtures are generated in the browser
 // (src/lib/fixtures.js) and the database checks they form a full home-and-away schedule.
-const btnDanger = 'display bg-live text-ink rounded-[6px] h-12 px-5 tracking-[0.08em] text-[16px] inline-flex items-center justify-center disabled:opacity-50'
 
 function SeasonsAdmin() {
   const { data, adminPin, actions, finals } = useLeague()
@@ -324,7 +324,7 @@ function SeasonsAdmin() {
                 {data.submissions.length > 0 && <p className="text-live">{data.submissions.length} submitted score{data.submissions.length === 1 ? ' is' : 's are'} still waiting for approval. Approve or reject {data.submissions.length === 1 ? 'it' : 'them'} first.</p>}
                 <p className="text-ink-muted text-[13px]">The champion is crowned from the table as it stands. Predictions and title picks close, and the Champion card and every player's recap unlock. The site cannot reopen a finished season.</p>
                 <div className="flex flex-wrap gap-2">
-                  <button className={btnDanger} disabled={busy}
+                  <button className={btnDanger} aria-busy={busy} disabled={busy}
                     onClick={() => run(async () => { await actions.finishSeason(data.season.id, adminPin); setFinishAsk(false); setDone('Season finished. The Champion card and player recaps are ready.') })}>Yes, finish the season</button>
                   <button className={btnSecondary} onClick={() => setFinishAsk(false)}>Cancel</button>
                 </div>
@@ -343,7 +343,7 @@ function SeasonsAdmin() {
                   <p className="text-ink-muted text-[13px]">Type <span className="text-ink font-semibold">{data.season.name}</span> to confirm. Finished seasons can never be deleted.</p>
                   <input className={inputCls} value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type the season name to confirm" />
                   <div className="flex flex-wrap gap-2">
-                    <button className={btnDanger} disabled={busy || typed.trim() !== data.season.name}
+                    <button className={btnDanger} aria-busy={busy} disabled={busy || typed.trim() !== data.season.name}
                       onClick={() => run(async () => { await actions.deleteSeason(data.season.id, adminPin); setDeleteAsk(false); setTyped(''); setDone('Season deleted.') })}>Yes, delete it</button>
                     <button className={btnSecondary} onClick={() => { setDeleteAsk(false); setTyped('') }}>Cancel</button>
                   </div>
@@ -362,14 +362,14 @@ function SeasonsAdmin() {
             <p><Link to="/share?card=champion" className="text-brand-bright">Make the Champion card</Link> · <Link to="/seasons" className="text-brand-bright">Open the season recaps</Link></p>
           </div>
         )}
-        {done && <p className="text-lime mt-2">{done}</p>}
+        <Done text={done} className="mt-2" />
         <div className="mt-4"><Err err={err} /></div>
       </Card>
 
       <Card title="Add a player">
         <div className="flex gap-2">
           <input className={inputCls} placeholder="Player name" value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <button className={btnSecondary} disabled={busy || !newName.trim()} onClick={() => run(async () => { await actions.addPlayer(newName, adminPin); setNewName('') })}>Add</button>
+          <button className={btnSecondary} aria-busy={busy} disabled={busy || !newName.trim()} onClick={() => run(async () => { await actions.addPlayer(newName, adminPin); setNewName('') })}>Add</button>
         </div>
         <p className="text-ink-muted text-[13px] mt-2">New players have no PIN. Set one under Players once they are in a season.</p>
       </Card>
@@ -392,11 +392,11 @@ function SeasonsAdmin() {
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           {confirm !== 'ask' ? (
-            <button className={btnPrimary} disabled={!valid || busy} onClick={() => setConfirm('ask')}>Start season</button>
+            <button className={btnPrimary} aria-busy={busy} disabled={!valid || busy} onClick={() => setConfirm('ask')}>Start season</button>
           ) : (
             <>
               <span>Finish {data.season.name} and start {name.trim()}?</span>
-              <button className={btnPrimary} disabled={busy} onClick={() => run(async () => { await actions.createSeason(name.trim(), everyone.filter((p) => picked.has(p.id)).map((p) => p.id), adminPin); setConfirm(''); setDone(`${name.trim()} started.`) })}>Yes, start it</button>
+              <button className={btnPrimary} aria-busy={busy} disabled={busy} onClick={() => run(async () => { await actions.createSeason(name.trim(), everyone.filter((p) => picked.has(p.id)).map((p) => p.id), adminPin); setConfirm(''); setDone(`${name.trim()} started.`) })}>Yes, start it</button>
               <button className={btnSecondary} onClick={() => setConfirm('')}>Cancel</button>
             </>
           )}
@@ -429,11 +429,11 @@ function FriendliesAdmin() {
             )}
             <div className="flex flex-wrap gap-2">
               {ed ? (<>
-                <button className={btnPrimary} disabled={busy || ed.hg === '' || ed.ag === ''} onClick={() => run(async () => { await actions.friendlyEdit(f.id, adminPin, +ed.hg, +ed.ag); setEditing(null) })}>Save score</button>
+                <button className={btnPrimary} aria-busy={busy} disabled={busy || ed.hg === '' || ed.ag === ''} onClick={() => run(async () => { await actions.friendlyEdit(f.id, adminPin, +ed.hg, +ed.ag); setEditing(null) })}>Save score</button>
                 <button className={btnSecondary} onClick={() => setEditing(null)}>Cancel</button>
               </>) : (<>
                 <button className={btnSecondary} onClick={() => setEditing({ id: f.id, hg: String(f.hg), ag: String(f.ag) })}>Edit score</button>
-                <button className={`${btnSecondary} !text-red-400`} disabled={busy} onClick={() => { if (window.confirm(`Delete ${nameOf(f.home)} ${f.hg}–${f.ag} ${nameOf(f.away)} for good?`)) run(() => actions.friendlyDelete(f.id, adminPin)) }}>Delete</button>
+                <button className={`${btnSecondary} !text-live`} aria-busy={busy} disabled={busy} onClick={() => { if (window.confirm(`Delete ${nameOf(f.home)} ${f.hg}–${f.ag} ${nameOf(f.away)} for good?`)) run(() => actions.friendlyDelete(f.id, adminPin)) }}>Delete</button>
               </>)}
             </div>
           </Card>

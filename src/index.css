@@ -66,7 +66,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 /* ---------------------------------------------------------------- Site motion (mo-*)
    Full energy, for everyone: the owner chose "always animate". Entrance animations replay because the
    page remounts on every route change (main is keyed by the path in Layout). */
-@keyframes mo-rise { from { opacity: 0; transform: translateY(34px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes mo-rise { from { opacity: 0; transform: translateY(18px) scale(0.985); } to { opacity: 1; transform: none; } }
 @keyframes mo-title { from { transform: translateY(105%); } to { transform: translateY(0); } }
 @keyframes mo-sweep { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes mo-shine-once { from { background-position: -150% 0; } to { background-position: 250% 0; } }
@@ -78,15 +78,15 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 @keyframes mo-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 /* Page entrance: every direct child of the page rises in, one after another. */
-.mo-page > * { animation: mo-rise 0.7s cubic-bezier(0.2, 0.85, 0.2, 1) both; }
-.mo-page > *:nth-child(2) { animation-delay: 0.08s; } .mo-page > *:nth-child(3) { animation-delay: 0.16s; }
-.mo-page > *:nth-child(4) { animation-delay: 0.24s; } .mo-page > *:nth-child(5) { animation-delay: 0.32s; }
-.mo-page > *:nth-child(n+6) { animation-delay: 0.4s; }
+.mo-page > * { animation: mo-rise 0.5s cubic-bezier(0.2, 0.85, 0.2, 1) both; }
+.mo-page > *:nth-child(2) { animation-delay: 0.06s; } .mo-page > *:nth-child(3) { animation-delay: 0.12s; }
+.mo-page > *:nth-child(4) { animation-delay: 0.18s; } .mo-page > *:nth-child(5) { animation-delay: 0.24s; }
+.mo-page > *:nth-child(n+6) { animation-delay: 0.3s; }
 
 /* Cards inside a grid stagger too, then lift and glow on hover. */
-.mo-card { animation: mo-rise 0.75s cubic-bezier(0.2, 0.85, 0.2, 1) both; transition: translate 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease; }
-.mo-card:nth-child(2) { animation-delay: 0.1s; } .mo-card:nth-child(3) { animation-delay: 0.2s; } .mo-card:nth-child(4) { animation-delay: 0.3s; }
-.mo-card:nth-child(n+5) { animation-delay: 0.4s; }
+.mo-card { animation: mo-rise 0.5s cubic-bezier(0.2, 0.85, 0.2, 1) both; transition: translate 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease; }
+.mo-card:nth-child(2) { animation-delay: 0.07s; } .mo-card:nth-child(3) { animation-delay: 0.14s; } .mo-card:nth-child(4) { animation-delay: 0.21s; }
+.mo-card:nth-child(n+5) { animation-delay: 0.28s; }
 /* Hover uses the separate translate property: the entrance animation holds transform, which would win. */
 @media (hover: hover) { .mo-card:hover { translate: 0 -4px; box-shadow: 0 14px 34px -12px rgba(42, 95, 240, 0.55); border-color: var(--color-brand); } }
 /* The blue card header sweeps in, then a shine passes over it once. */
@@ -118,3 +118,67 @@ button:not(:disabled):active, a.display:active { scale: 0.94; }
 @media (hover: hover) { .mo-nav:hover::after { transform: scaleX(1); } }
 .mo-nav.active { animation: rc-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
 @keyframes rc-slide-in-r { from { opacity: 0; transform: translateX(44px); } to { opacity: 1; transform: none; } }
+
+/* ---------------------------------------------------------------- Motion system v2
+   Two speeds: everyday UI (lists, page changes, menus) is quick and smooth; big moments (results, wins,
+   success) keep the bold recap feel. Tokens below keep every transition on the same curves. */
+:root {
+  --ease-out: cubic-bezier(0.2, 0.85, 0.2, 1);
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.25);
+  --t-fast: 180ms;
+  --t-base: 320ms;
+}
+
+/* Phone tab bar: the lime marker glides between tabs, the active icon springs up. */
+.mo-tab-marker { transition: transform var(--t-base) var(--ease-out), opacity var(--t-fast) ease; }
+.mo-tab { transition: color var(--t-fast) ease; }
+.mo-tab svg { transition: transform var(--t-base) var(--ease-spring); }
+.mo-tab.active svg { transform: translateY(-2px) scale(1.12); }
+.mo-tab:active svg { transform: scale(0.88); }
+@keyframes mo-sheet-item { from { opacity: 0; transform: translateY(14px) scale(0.94); } to { opacity: 1; transform: none; } }
+.mo-sheet-item { animation: mo-sheet-item 0.34s var(--ease-out) var(--d, 0s) both; }
+
+/* Scroll reveal: a card (and everything animating inside it) waits until it is on screen. */
+.mo-js .mo-card:not(.mo-seen), .mo-js .mo-card:not(.mo-seen) *,
+.mo-js [data-mo-list]:not(.mo-seen) * { animation-play-state: paused !important; }
+.mo-card.mo-late { animation-delay: 0s !important; }
+/* Rows inside a card follow the card in, one after another (--i set by useSiteMotion). */
+@keyframes mo-item { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.mo-item { animation: mo-item 0.42s var(--ease-out) calc(0.12s + var(--i, 0) * 40ms) both; }
+
+/* Page to page: the old page lifts away quickly while the new one makes its own entrance.
+   The header and the phone tab bar have their own names, so they stay perfectly still. */
+@keyframes mo-vt-out { to { opacity: 0; transform: translateY(-12px); } }
+::view-transition-old(root) { animation: mo-vt-out 170ms ease-in both; }
+::view-transition-new(root) { animation: none; }
+
+/* Loading skeleton: a soft light sweeps across the placeholder shapes. */
+@keyframes mo-skel { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.mo-skel { background: linear-gradient(100deg, var(--color-raised) 40%, #263044 50%, var(--color-raised) 60%); background-size: 200% 100%; animation: mo-skel 1.4s ease-in-out infinite; }
+
+/* ---------------------------------------------------------------- Feedback
+   Success pops in with a lime burst from the check; an error shakes; the pressed button spins while it works. */
+@keyframes mo-success { 0% { opacity: 0; transform: scale(0.92) translateY(6px); } 60% { opacity: 1; transform: scale(1.02); } 100% { transform: none; } }
+.mo-success { animation: mo-success 0.45s var(--ease-spring) both; }
+@keyframes mo-shake { 0%, 100% { transform: none; } 15%, 55% { transform: translateX(-7px); } 35%, 75% { transform: translateX(7px); } 90% { transform: translateX(-2px); } }
+.mo-shake { animation: mo-shake 0.45s ease both; }
+@keyframes mo-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.mo-fade-in { animation: mo-fade-in var(--t-base) ease both; }
+.mo-burst { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+.mo-burst i { position: absolute; width: 4px; height: 4px; margin: -2px; border-radius: 9999px; background: var(--color-lime); transform: rotate(var(--a)) translateY(0); opacity: 0; animation: mo-burst 0.6s var(--ease-out) 0.12s both; }
+@keyframes mo-burst { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-22px) scale(0.4); } }
+
+/* Busy: the button you pressed swaps its label for a spinner until the action finishes. */
+@keyframes mo-spin { to { transform: rotate(360deg); } }
+button.mo-pressed[aria-busy="true"] { position: relative; color: transparent !important; opacity: 0.9 !important; }
+button.mo-pressed[aria-busy="true"]::after { content: ""; position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px; border-radius: 9999px; border: 2.5px solid rgba(255, 255, 255, 0.35); border-top-color: #fff; animation: mo-spin 0.7s linear infinite; }
+.bg-lime.mo-pressed[aria-busy="true"]::after { border-color: rgba(10, 13, 19, 0.3); border-top-color: var(--color-bg); }
+
+/* Confetti burst from the bottom centre of the screen (celebrate.js): up, then falling away. */
+.mo-confetti { position: fixed; left: 50%; bottom: 18%; width: 0; height: 0; z-index: 60; pointer-events: none; }
+.mo-confetti i { position: absolute; width: 8px; height: 12px; border-radius: 2px; animation: mo-confetti var(--t, 1.2s) cubic-bezier(0.15, 0.7, 0.4, 1) both; }
+@keyframes mo-confetti {
+  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+  60% { transform: translate(var(--x), var(--y)) rotate(calc(var(--r) * 0.6)); opacity: 1; }
+  100% { transform: translate(calc(var(--x) * 1.15), calc(var(--y) * 0.4 + 320px)) rotate(var(--r)); opacity: 0; }
+}
