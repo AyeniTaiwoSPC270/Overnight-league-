@@ -93,7 +93,7 @@ All three phases are built. Not built: the prize pool (deliberately kept off the
 
 ## Friendlies
 
-`/friendlies` is for casual games outside the league. One player logs the score with their PIN and the opponent confirms it with theirs (`friendly_submit` / `friendly_confirm`). Only confirmed games count. They have their own table and head-to-head, and are never mixed into league matches, odds, awards, recaps or facts. Admins can delete any friendly. Migration: `supabase/migrations/20261218_friendlies.sql`.
+`/friendlies` is for casual games outside the league. One player logs the score with their PIN and it counts straight away (`friendly_submit`); the opponent does not confirm. At most 10 a day per person, and the admin can delete any friendly. They have their own table and head-to-head, and are never mixed into league matches, odds, awards, recaps or facts. Admins can delete any friendly. Migration: `supabase/migrations/20261218_friendlies.sql`.
 
 ## Match highlights (screenshot stats)
 

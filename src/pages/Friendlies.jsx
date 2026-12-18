@@ -1,5 +1,5 @@
 // Friendlies: casual games any two league players can log whenever they like. One player enters the score,
-// the OTHER confirms it with their own PIN. They have their own table and head-to-head and never touch the league.
+// and it counts straight away. They have their own table and head-to-head and never touch the league.
 import { useMemo, useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
 import { friendlyGames, friendlyPlayers } from '../lib/friendlies.js'
@@ -10,32 +10,6 @@ import Matchup from '../components/Matchup.jsx'
 import HighlightsUpload from '../components/HighlightsUpload.jsx'
 import { statsMatchScore } from '../lib/highlights.js'
 import FriendlyList from '../components/FriendlyList.jsx'
-
-/** One waiting friendly with its own PIN box: the opponent confirms or rejects, the sender cancels. */
-function Waiting({ f, nameOf, actions, setMsg, adminPin, onDelete }) {
-  const [pin, setPin] = useState('')
-  const [who, setWho] = useState('')
-  const run = async (fn, ok) => {
-    try { await fn(); setMsg({ ok: true, text: ok }); setPin('') } catch (e) { setMsg({ ok: false, text: e.message }) }
-  }
-  return (
-    <div className="py-2 border-t border-line first:border-t-0">
-      <p className="mb-2">{nameOf(f.home)} <span className="display text-[18px] text-lime px-1">{f.hg} – {f.ag}</span> {nameOf(f.away)}
-        <span className="text-ink-muted text-[13px]"> · logged by {nameOf(f.home)}, waiting for {nameOf(f.away)}</span></p>
-      <div className="flex flex-wrap gap-2 items-center">
-        <select className={`${inputCls} !w-auto`} value={who} onChange={(e) => setWho(e.target.value)} aria-label="Who are you">
-          <option value="">I am…</option>
-          <option value={f.away}>{nameOf(f.away)}</option>
-          <option value={f.home}>{nameOf(f.home)}</option>
-        </select>
-        <input className={`${inputCls} !w-28`} inputMode="numeric" type="password" placeholder="PIN" value={pin} onChange={(e) => setPin(e.target.value)} />
-        <button disabled={!who || !pin || who !== f.away} className={btnPrimary} onClick={() => run(() => actions.friendlyConfirm(f.id, who, pin), 'Confirmed. It now counts in the friendly table.')}>Confirm</button>
-        {adminPin && <button className="px-3 h-11 bg-raised text-red-400" onClick={() => onDelete(f.id)}>Delete (admin)</button>}
-        <button disabled={!who || !pin} className="px-3 h-11 bg-raised" onClick={() => run(() => actions.friendlyDrop(f.id, who, pin), who === f.home ? 'Cancelled.' : 'Rejected.')}>{who === f.home ? 'Cancel' : 'Reject'}</button>
-      </div>
-    </div>
-  )
-}
 
 export default function Friendlies() {
   const { data, nameOf, actions, adminPin, error } = useLeague()
@@ -58,12 +32,11 @@ export default function Friendlies() {
   if (!data || !nameOf) return <Loading error={error} />
 
   const everyone = data.allPlayers || []
-  const waiting = (friendlies || []).filter((f) => f.status === 'pending')
   const confirmed = (friendlies || []).filter((f) => f.status === 'confirmed')
   const ready = me && opp && me !== opp && mine !== '' && theirs !== '' && pin
   const pa = a || players[0]?.id || '', pb = b || players.find((p) => p.id !== pa)?.id || ''
 
-  // Admin removal of any friendly, waiting or confirmed. Asks first, because it cannot be undone.
+  // Admin removal of any friendly. Asks first, because it cannot be undone.
   const removeFriendly = async (id) => {
     if (!window.confirm('Delete this friendly for good?')) return
     try { await actions.friendlyDelete(id, adminPin); setMsg({ ok: true, text: 'Friendly deleted.' }) } catch (err) { setMsg({ ok: false, text: err.message }) }
@@ -76,7 +49,7 @@ export default function Friendlies() {
       // Stats are stored with the submitter as "home", so they only stay if the typed score still agrees with them.
       const keep = shot?.stats && statsMatchScore(shot.stats, Number(mine), Number(theirs))
       await actions.friendlySubmit({ playerId: me, pin, opponentId: opp, myGoals: Number(mine), theirGoals: Number(theirs), stats: keep ? shot.stats : null, imagePath: keep ? imagePath : null })
-      setMsg({ ok: true, text: `Logged. ${nameOf(opp)} now needs to confirm it with their PIN.` })
+      setMsg({ ok: true, text: `Logged. ${nameOf(me)} ${mine}–${theirs} ${nameOf(opp)} is in the friendly table.` })
       setMine(''); setTheirs(''); setPin(''); setShot(null); setShotKey((k) => k + 1)
     } catch (err) { setMsg({ ok: false, text: err.message }) } finally { setBusy(false) }
   }
@@ -85,9 +58,9 @@ export default function Friendlies() {
     <div className="space-y-4">
       <div>
         <h1 className="display text-[40px] leading-none">Friendlies</h1>
-        <p className="text-ink-muted mt-1">Play each other any time. One of you logs the score, the other confirms it. Friendlies never count towards the league, odds or awards.</p>
+        <p className="text-ink-muted mt-1">Play each other any time. One of you logs the score and it counts straight away. Friendlies never count towards the league, odds or awards.</p>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="max-w-xl">
         <Card title="Log a friendly">
           <form onSubmit={submit} className="space-y-3">
             <Field label="I am"><select className={inputCls} value={me} onChange={(e) => setMe(e.target.value)}><option value="">Choose…</option>{everyone.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
@@ -102,9 +75,6 @@ export default function Friendlies() {
             <button className={btnPrimary} disabled={!ready || busy}>{busy ? 'Logging…' : 'Log friendly'}</button>
           </form>
           {msg && <p role="status" className={`mt-3 ${msg.ok ? 'text-lime' : 'text-red-400'}`}>{msg.text}</p>}
-        </Card>
-        <Card title="Waiting for confirmation" right={`${waiting.length}`}>
-          {waiting.length === 0 ? <p className="text-ink-muted">Nothing waiting.</p> : waiting.map((f) => <Waiting key={f.id} f={f} nameOf={nameOf} actions={actions} setMsg={setMsg} adminPin={adminPin} onDelete={removeFriendly} />)}
         </Card>
       </div>
       <Card title="Friendly table" pad={false}>

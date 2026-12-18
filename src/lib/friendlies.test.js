@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { friendlyGames, friendlyPlayers, pendingFor } from './friendlies.js'
+import { friendlyGames, friendlyPlayers } from './friendlies.js'
 import { computeTable } from './stats.js'
 
 const F = [
@@ -20,10 +20,5 @@ describe('friendlies', () => {
   it('lists only players with a confirmed game', () => {
     const all = [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }]
     expect(friendlyPlayers(friendlyGames(F), all).map((p) => p.id)).toEqual(['p1', 'p2'])
-  })
-  it('only the opponent is asked to confirm', () => {
-    expect(pendingFor(F, 'p3').toConfirm.map((f) => f.id)).toEqual(['b'])
-    expect(pendingFor(F, 'p2').sent.map((f) => f.id)).toEqual(['b'])
-    expect(pendingFor(F, 'p2').toConfirm).toEqual([])
   })
 })

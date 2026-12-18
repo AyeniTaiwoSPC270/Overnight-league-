@@ -1,4 +1,4 @@
-// Friendlies are casual games kept apart from the league. This module turns the confirmed ones into the same
+// Friendlies are casual games (counted as soon as one player logs them) kept apart from the league. This module turns the confirmed ones into the same
 // shape the league maths already understands, so the table and head-to-head code are reused, never copied.
 // Nothing here feeds odds, awards, recaps or facts: those only ever read league matches.
 
@@ -15,10 +15,4 @@ export function friendlyGames(friendlies) {
 export function friendlyPlayers(games, allPlayers) {
   const ids = new Set(games.flatMap((g) => [g.home, g.away]))
   return (allPlayers || []).filter((p) => ids.has(p.id))
-}
-
-/** Waiting friendlies a given player has to answer (they are the opponent) and ones they sent. */
-export function pendingFor(friendlies, playerId) {
-  const waiting = (friendlies || []).filter((f) => f.status === 'pending')
-  return { toConfirm: waiting.filter((f) => f.away === playerId), sent: waiting.filter((f) => f.home === playerId) }
 }
