@@ -8,6 +8,7 @@
 // A clip is named by the hash of its line, so unchanged lines are never recorded twice. Changing VOICE_ID
 // (or the model below) re-records everything, because the manifest remembers which voice made the clips.
 import fs from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { computeProgress, computeRecap, leagueSlides, recapSlides } from '../src/lib/fun.js'
@@ -15,7 +16,10 @@ import { clipSeconds, hashLine } from '../src/lib/voice.js'
 
 const SUPABASE = process.env.VITE_SUPABASE_URL || 'https://fmssuretmkbmsxllkooa.supabase.co'
 const ANON = process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_G-qsmILJHfYv8Fgqf3pjIA_vugidqqs' // public by design, read-only
-const MODEL = 'eleven_v3' // the most human-sounding model; takes natural pauses and tone from the punctuation
+// PROVIDER=groq records with Groq's Orpheus model (VOICE_ID is the voice name, e.g. autumn; needs ffmpeg and GROQ_API_KEY).
+const GROQ = process.env.PROVIDER === 'groq'
+const SPEED = 1.1 // a touch faster than the default read (Groq only)
+const MODEL = GROQ ? 'canopylabs/orpheus-v1-english' : 'eleven_v3' // the most human-sounding model; takes natural pauses and tone from the punctuation
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'voice')
 const dry = process.argv.includes('--dry')
 const maxChars = Number((process.argv.find((a) => a.startsWith('--max-chars=')) || '').split('=')[1]) || 9000
@@ -49,7 +53,7 @@ async function history() {
 
 // v3 reads [tags] as acting directions. The tag comes from the slide colour; the hash is of the plain line.
 const STYLE = 3 // bump when the tags below change, so every clip is re-recorded
-const TAGS = { blue: '', lime: '[warmly]', red: '', dark: '' } // kept light on purpose: a natural read, not a performance
+const TAGS = GROQ ? { blue: '', lime: '[cheerful]', red: '', dark: '' } : { blue: '', lime: '[warmly]', red: '', dark: '' } // kept light on purpose: a natural read, not a performance
 const lines = new Map() // hash -> { text, tone }
 for (const { season, players, matches, predictions } of await history()) {
   if (!matches.length) continue
@@ -71,16 +75,49 @@ const chars = todo.reduce((t, [, l]) => t + l.text.length + (TAGS[l.tone] || '')
 console.log(`${lines.size} lines, ${todo.length} to record, ${chars} characters.`)
 if (dry) { for (const [, l] of todo) console.log('  ' + l.text); process.exit(0) }
 if (!voiceId) throw new Error('Set VOICE_ID.')
+if (GROQ && !process.env.GROQ_API_KEY) throw new Error('Set GROQ_API_KEY.')
 if (chars > maxChars) throw new Error(`${chars} characters is over --max-chars=${maxChars}. Nothing was recorded.`)
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+// One recording, as mp3 bytes. Throws { stop: true } when a daily limit is hit, so the rest can be done tomorrow.
+async function record(text, tone) {
+  const input = `${TAGS[tone] || ''} ${text}`.trim()
+  if (!GROQ) {
+    const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_64`, {
+      method: 'POST',
+      headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY || '', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: input, model_id: MODEL, voice_settings: { stability: 0.5 } }),
+    })
+    if (!r.ok) throw new Error(`Recording failed (${r.status}) on: ${text}\n${await r.text()}`)
+    return Buffer.from(await r.arrayBuffer())
+  }
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const r = await fetch('https://api.groq.com/openai/v1/audio/speech', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY || ''}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: MODEL, voice: voiceId, input, response_format: 'wav', speed: SPEED }),
+    })
+    if (r.status === 429) {
+      const body = await r.text(), wait = Number(r.headers.get('retry-after')) || 0
+      if (/per day|TPD|RPD/i.test(body) || wait > 120) throw Object.assign(new Error('Daily limit reached.'), { stop: true })
+      await sleep((wait || 20) * 1000); continue
+    }
+    if (!r.ok) throw new Error(`Recording failed (${r.status}) on: ${text}\n${await r.text()}`)
+    const wav = Buffer.from(await r.arrayBuffer())
+    const f = spawnSync('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-ar', '44100', '-ac', '1', '-b:a', '64k', '-f', 'mp3', 'pipe:1'], { input: wav, maxBuffer: 1 << 26 })
+    if (f.status !== 0) throw new Error(`ffmpeg failed: ${f.stderr}`)
+    return f.stdout
+  }
+  throw Object.assign(new Error('Rate limited, try again in a few minutes.'), { stop: true })
+}
+
 for (const [h, { text, tone }] of todo) {
-  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_64`, {
-    method: 'POST',
-    headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY || '', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: `${TAGS[tone] || ''} ${text}`.trim(), model_id: MODEL, voice_settings: { stability: 0.5 } }),
-  })
-  if (!r.ok) { fs.writeFileSync(manifestPath, JSON.stringify(manifest)); throw new Error(`Recording failed (${r.status}) on: ${text}\n${await r.text()}`) }
-  const buf = Buffer.from(await r.arrayBuffer())
+  let buf
+  try { buf = await record(text, tone) } catch (e) {
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest))
+    if (e.stop) { console.log(`${e.message} ${Object.keys(manifest.clips).length} of ${lines.size} lines are done. Run it again later to carry on.`); process.exit(0) }
+    throw e
+  }
   fs.writeFileSync(path.join(dir, `${h}.mp3`), buf)
   manifest.clips[h] = Math.round(clipSeconds(buf.length) * 100) / 100
   console.log(`  ${manifest.clips[h]}s  ${text}`)
