@@ -42,7 +42,7 @@ export default function FriendlyForm() {
               <Field label="Their goals"><input className={inputCls} type="number" min="0" max="30" inputMode="numeric" value={theirs} onChange={(e) => setTheirs(e.target.value)} /></Field>
             </div>
             <Field label="My PIN"><input className={inputCls} type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
-            <HighlightsUpload key={shotKey} playerId={me} pin={pin} uploaderIsHome
+            <HighlightsUpload key={shotKey} playerId={me} pin={pin} uploaderIsHome hint={!me ? 'Pick your name first.' : pin.length < 4 ? 'Enter your PIN first.' : ''}
               onResult={(r) => { setShot(r); if (r.hg != null && r.ag != null) { setMine(String(r.hg)); setTheirs(String(r.ag)) } }} onClear={() => setShot(null)} />
             <button className={btnPrimary} disabled={!ready || busy}>{busy ? 'Logging…' : 'Log friendly'}</button>
           </form>

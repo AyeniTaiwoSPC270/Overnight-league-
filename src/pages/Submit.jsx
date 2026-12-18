@@ -74,11 +74,6 @@ export default function Submit() {
           </div>
         </div>
 
-        {match && (
-          <HighlightsUpload key={shotKey} playerId={playerId} pin={pin} uploaderIsHome={playerId === match.home}
-            onResult={(r) => { setShot(r); if (r.hg != null && r.ag != null) { setHg(String(r.hg)); setAg(String(r.ag)) } }} onClear={() => setShot(null)} />
-        )}
-
         <div className="grid grid-cols-2 gap-3">
           <Field label="Home club">
             <select className={inputCls} value={homeClub} onChange={(e) => setHomeClub(e.target.value)} disabled={!home}>
@@ -103,6 +98,11 @@ export default function Submit() {
         <Field label="PIN">
           <input className={inputCls} type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} />
         </Field>
+
+        {/* Always shown, so players can see it exists; its buttons switch on once a match, a name and a PIN are chosen. */}
+        <HighlightsUpload key={shotKey} playerId={match ? playerId : ''} pin={pin} uploaderIsHome={match ? playerId === match.home : true}
+          hint={!match ? 'Pick a match first.' : !playerId ? 'Pick your name first.' : pin.length < 4 ? 'Enter your PIN first.' : ''}
+          onResult={(r) => { setShot(r); if (r.hg != null && r.ag != null) { setHg(String(r.hg)); setAg(String(r.ag)) } }} onClear={() => setShot(null)} />
 
         {msg && <p role="alert" className={msg.ok ? 'text-lime' : 'text-live'}>{msg.text}</p>}
         <button className={`${btnPrimary} w-full`} disabled={!valid || busy}>{busy ? 'Sending…' : 'Send for approval'}</button>

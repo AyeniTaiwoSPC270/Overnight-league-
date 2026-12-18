@@ -13,7 +13,7 @@ const MAX_PICTURES = 6
  * `uploaderIsHome`: whether the person uploading is the home player of this game (always true for a friendly).
  * `onResult({ hg, ag, stats, blob })` fires after a successful read; `onClear()` when the pictures are removed.
  */
-export default function HighlightsUpload({ playerId, pin, uploaderIsHome, onResult, onClear }) {
+export default function HighlightsUpload({ playerId, pin, uploaderIsHome, hint = '', onResult, onClear }) {
   const { actions } = useLeague()
   const gallery = useRef(null), camera = useRef(null)
   const [left, setLeft] = useState(true) // "I am the team on the left of the screen"
@@ -75,7 +75,8 @@ export default function HighlightsUpload({ playerId, pin, uploaderIsHome, onResu
   return (
     <div className="bg-surface border border-line rounded-[6px] p-4 space-y-3">
       <p className="font-semibold">Snap the match screens <span className="text-ink-muted font-normal">(optional)</span></p>
-      <p className="text-ink-muted text-[13px]">Add up to {MAX_PICTURES} pictures of the same game: the results screen plus the stats tabs (Summary, Shooting, Passing, Defending, and Events for goal times). Take them with your camera or pick them from your gallery, then press Read. Pick your name and PIN first.</p>
+      <p className="text-ink-muted text-[13px]">Add up to {MAX_PICTURES} pictures of the same game: the results screen plus the stats tabs (Summary, Shooting, Passing, Defending, and Events for goal times). Take them with your camera or pick them from your gallery, then press Read.</p>
+      {!ready && <p className="text-live text-[13px]">{hint || 'Pick your name and enter your PIN first.'}</p>}
       <Field label="On the screenshot, my team is on the">
         <select className={inputCls} value={left ? 'left' : 'right'} onChange={(e) => setLeft(e.target.value === 'left')}>
           <option value="left">left</option><option value="right">right</option>
