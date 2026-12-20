@@ -1,15 +1,20 @@
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
+import { buildTitleOdds } from '../lib/forecast.js'
 import { Card, Loading, PageTitle } from '../components/ui.jsx'
 import { Count, useFlip } from '../components/Motion.jsx'
 
 export default function TitleRace() {
-  const { data, titleRace, finals, error } = useLeague()
+  const { data, titleRace, finals, power, history, error } = useLeague()
+  const finished = data?.season?.status === 'finished'
+  // Odds: play the rest of the season (or, once it is finished, a whole new one) thousands of times from the power ratings.
+  const odds = useMemo(() => (data && power && history && titleRace ? buildTitleOdds({ players: data.players, matches: data.matches, table: titleRace, eloRows: power.rows, history, finished }) : null), [data, power, history, titleRace, finished])
+  const flip = useFlip((titleRace || []).map((r) => r.id))
   if (!data || !titleRace) return <Loading error={error} />
   const left = data.matches.length - finals.length
   const alive = titleRace.filter((r) => r.canWin).length
   const th = 'label !text-ink px-2 py-2 text-right whitespace-nowrap'
-  const flip = useFlip(titleRace.map((r) => r.id))
   const top = Math.max(1, ...titleRace.map((r) => r.maxPts))
   const leader = titleRace[0]?.pts ?? 0
   return (
@@ -31,6 +36,22 @@ export default function TitleRace() {
             </div>
           ))}
         </div>
+      </Card>
+      <Card title={finished ? 'Next season: who is favoured' : 'Title odds'} right="from the power ratings" className="mb-4">
+        {!odds ? <p className="text-ink-muted">{power && history ? 'Nothing left to play.' : 'Working it out…'}</p> : (
+          <>
+            <div className="space-y-2">
+              {odds.map((r, i) => (
+                <div key={r.id} className="mo-row grid grid-cols-[6rem_1fr_3.2rem] items-center gap-2" style={{ '--d': `${0.1 + i * 0.06}s` }}>
+                  <span className="font-semibold truncate">{r.name}</span>
+                  <div className="h-4 rounded-[2px] bg-raised overflow-hidden" role="img" aria-label={`${r.name} ${Math.round(r.title * 100)} percent`}><div className={`mo-bar h-full ${i === 0 ? 'bg-lime' : 'bg-brand'}`} style={{ width: `${Math.max(r.title * 100, r.title > 0 ? 1.5 : 0)}%`, '--d': `${0.3 + i * 0.06}s` }} /></div>
+                  <span className="display text-[16px] text-right">{r.title >= 0.995 ? '100%' : r.title < 0.005 && r.title > 0 ? '<1%' : `${Math.round(r.title * 100)}%`}</span>
+                </div>
+              ))}
+            </div>
+            <p className="text-ink-muted text-[13px] mt-3">{finished ? 'A fresh season, everyone home and away, using the current power ratings.' : 'The rest of this season played 10,000 times, using each player\'s points now and their power rating.'} It is an estimate, not a promise: form, no-shows and forfeits are not in it. <Link to="/share?card=odds" className="text-brand-bright">Make a share card</Link></p>
+          </>
+        )}
       </Card>
       <Card title="Who can still win" pad={false}>
         <div className="overflow-x-auto">

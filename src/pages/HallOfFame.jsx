@@ -1,16 +1,36 @@
 import { useMemo } from 'react'
-import { useHistory } from '../lib/League.jsx'
+import { useHistory, useLeague } from '../lib/League.jsx'
 import { computeHallOfFame } from '../lib/stats.js'
 import { awardRows } from '../lib/awardList.js'
+import { computeRecords } from '../lib/records.js'
 import { Badge, Card, Loading, PageTitle } from '../components/ui.jsx'
 
 export default function HallOfFame() {
   const { history, error } = useHistory()
+  const { data } = useLeague()
   const hof = useMemo(() => (history ? computeHallOfFame(history).reverse() : null), [history])
+  const records = useMemo(() => {
+    if (!history) return []
+    const names = new Map(history.flatMap((h) => h.players.map((p) => [p.id, p.name])))
+    return computeRecords(history, (id) => names.get(id) ?? data?.allPlayers?.find((p) => p.id === id)?.name ?? '?')
+  }, [history, data])
   if (!hof) return <Loading error={error} />
   return (
     <>
       <PageTitle title="Hall of fame" sub="Champions and award winners, season by season" />
+      {records.length > 0 && (
+        <Card title="All-time records" right="every season, league games only" className="mb-4" pad={false}>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3">
+            {records.map((r) => (
+              <div key={r.key} className="p-4 border-t border-line first:border-t-0 sm:[&:nth-child(-n+2)]:border-t-0 lg:[&:nth-child(-n+3)]:border-t-0">
+                <p className="label">{r.title}</p>
+                <p className="display text-[34px] leading-9 text-lime">{r.value}</p>
+                {r.holders.map((h, i) => <p key={i} className="text-[14px]"><span className="font-semibold">{h.name}</span> <span className="text-ink-muted">{h.detail}</span></p>)}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         {hof.map(({ season, champion, awards, played }) => {
           const finished = season.status === 'finished'

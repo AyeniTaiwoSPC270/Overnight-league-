@@ -244,6 +244,58 @@ function drawTitleRace(ctx, W, H, d) {
   ctx.fillStyle = C.line; ctx.fillRect(60, listTop + rh * d.rows.length, W - 120, 2)
 }
 
+// ---------------------------------------------------------------- title odds
+// d: { season, title, sub, rows: [{ name, pct (0-1) }] } best first
+function drawOdds(ctx, W, H, d) {
+  const { top, bottom, tall } = frame(ctx, W, H, d.season)
+  text(ctx, d.title.toUpperCase(), 60, top + (tall ? 95 : 70), { font: disp(800)(tall ? 90 : 70), color: C.ink, baseline: 'middle', spacing: 2 })
+  label(ctx, d.sub, 60, top + (tall ? 170 : 130), 'left', tall ? 32 : 26)
+  const listTop = top + (tall ? 230 : 180), rh = rowHeight(bottom - 70 - listTop, d.rows.length, tall ? 150 : 92)
+  const barX = 330, barW = W - barX - 230, max = Math.max(0.01, d.rows[0]?.pct || 0.01)
+  d.rows.forEach((r, i) => {
+    const y = listTop + i * rh, cy = y + rh / 2
+    ctx.fillStyle = C.line; ctx.fillRect(60, y, W - 120, 2)
+    const ns = fit(ctx, r.name.toUpperCase(), disp(700), 46, 250)
+    text(ctx, r.name.toUpperCase(), 60, cy + 2, { font: disp(700)(ns), color: C.ink, baseline: 'middle', spacing: 1 })
+    const bh = Math.min(36, rh - 30)
+    ctx.fillStyle = C.raised; ctx.fillRect(barX, cy - bh / 2, barW, bh)
+    ctx.fillStyle = i === 0 ? C.lime : C.brand; ctx.fillRect(barX, cy - bh / 2, Math.max(r.pct > 0 ? 6 : 0, (r.pct / max) * barW), bh)
+    const pctText = r.pct >= 0.995 ? '100%' : r.pct > 0 && r.pct < 0.005 ? '<1%' : `${Math.round(r.pct * 100)}%`
+    text(ctx, pctText, W - 60, cy + 2, { font: disp(800)(52), color: i === 0 ? C.lime : C.ink, align: 'right', baseline: 'middle' })
+  })
+  ctx.fillStyle = C.line; ctx.fillRect(60, listTop + rh * d.rows.length, W - 120, 2)
+  label(ctx, 'An estimate, not a promise', W / 2, bottom - 20, 'center', tall ? 28 : 24)
+}
+
+// ---------------------------------------------------------------- matchup
+// d: { season, a, b, pa, pd, pb, eloA, eloB, score, meet }
+function drawMatchup(ctx, W, H, d) {
+  const { top, bottom, tall } = frame(ctx, W, H, d.season)
+  const ah = bottom - top, at = (f) => top + ah * f
+  label(ctx, 'Who is favoured?', W / 2, at(0.05), 'center', tall ? 38 : 32)
+  const half = (W - 160) / 2 - 30
+  for (const [name, x, align] of [[d.a, 60, 'left'], [d.b, W - 60, 'right']]) {
+    const s = fit(ctx, name.toUpperCase(), disp(800), tall ? 100 : 84, half)
+    text(ctx, name.toUpperCase(), x, at(0.13), { font: disp(800)(s), color: C.ink, align, baseline: 'middle', spacing: 1 })
+  }
+  text(ctx, 'V', W / 2, at(0.13), { font: disp(800)(tall ? 80 : 64), color: C.muted, align: 'center', baseline: 'middle' })
+  const big = tall ? 140 : 104
+  for (const [x, v, color, cap] of [[W * 0.2, d.pa, C.lime, `${d.a} win`], [W * 0.5, d.pd, C.ink, 'Draw'], [W * 0.8, d.pb, C.lime, `${d.b} win`]]) {
+    text(ctx, `${Math.round(v * 100)}%`, x, at(0.28), { font: disp(800)(big), color, align: 'center', baseline: 'middle' })
+    const cs = fit(ctx, cap.toUpperCase(), disp(700), tall ? 38 : 30, W * 0.28, 18)
+    text(ctx, cap.toUpperCase(), x, at(0.28) + big * 0.62, { font: disp(700)(cs), color: C.muted, align: 'center', baseline: 'middle', spacing: 3 })
+  }
+  const bx = 60, bw = W - 120, by = at(0.44), bh = tall ? 26 : 20
+  let x = bx
+  for (const [v, color] of [[d.pa, C.lime], [d.pd, C.draw], [d.pb, C.brightBlue]]) { const w = v * bw; ctx.fillStyle = color; ctx.fillRect(x, by, w, bh); x += w }
+  label(ctx, 'Likely score', W / 2, at(0.55), 'center', tall ? 34 : 28)
+  text(ctx, d.score || 'NO GUESS YET', W / 2, at(0.64), { font: disp(800)(tall ? 190 : 130), color: C.ink, align: 'center', baseline: 'middle' })
+  const line = `Power ratings ${d.eloA} v ${d.eloB}  ·  ${d.meet}`
+  const ls = fit(ctx, line, body(600), tall ? 38 : 32, W - 120, 20)
+  text(ctx, line, W / 2, at(0.77), { font: body(600)(ls), color: C.muted, align: 'center', baseline: 'middle' })
+  label(ctx, 'An estimate, not a promise', W / 2, bottom - 20, 'center', tall ? 28 : 24)
+}
+
 // ---------------------------------------------------------------- slot results
 // d: { season, title, sub, matches: [{no, home, away, hg, ag}] }  (hg null = not played)
 function drawSlotResults(ctx, W, H, d) {
@@ -678,7 +730,7 @@ function drawPlayerCard(ctx, W, H, d) {
   }
 }
 
-const DRAWERS = { digest: drawDigest, pcard: drawPlayerCard, rules: drawRules, timeline: drawTimeline, matchstats: drawMatchStats, h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, friendly: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
+const DRAWERS = { odds: drawOdds, matchup: drawMatchup, digest: drawDigest, pcard: drawPlayerCard, rules: drawRules, timeline: drawTimeline, matchstats: drawMatchStats, h2h: drawH2H, fact: drawFact, wrapped: drawWrapped, result: drawResult, friendly: drawResult, table: drawTable, preview: drawPreview, award: drawAward, slide: drawSlide, profile: drawProfile, titlerace: drawTitleRace, slotresults: drawSlotResults, champion: drawChampion, titlepick: drawTitlePick }
 
 /** Draw a card onto `canvas`. kind: result | table | preview | award | slide. */
 export function renderCard(canvas, kind, data, format = 'square') {

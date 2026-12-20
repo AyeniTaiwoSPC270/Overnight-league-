@@ -5,7 +5,8 @@ import { useLeague } from '../lib/League.jsx'
 import { awardChoices } from '../lib/awardList.js'
 import { completeSlots, computeBadges, trashTalk } from '../lib/fun.js'
 import { buildDigest } from '../lib/digest.js'
-import { allGames, headToHead } from '../lib/matchStats.js'
+import { allGames, goalTrends, headToHead, playerGames } from '../lib/matchStats.js'
+import { buildTitleOdds, drawRateOf, likelyScore, winProbs } from '../lib/forecast.js'
 import { STAT_LABELS, timeline as buildTimeline, statsMatchScore } from '../lib/highlights.js'
 import { FACT_KINDS, computeFacts } from '../lib/facts.js'
 import { FORMATS, loadFonts, renderCard } from '../lib/cards.js'
@@ -13,7 +14,7 @@ import { ruleCards } from '../lib/rules.js'
 import { makeZip } from '../lib/zip.js'
 import { Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls, Notice } from '../components/ui.jsx'
 
-const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['digest', 'Slot digest'], ['profile', 'Player profile'], ['pcard', 'Player card'], ['titlerace', 'Title race'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know'], ['friendly', 'Friendly'], ['timeline', 'Goal timeline'], ['matchstats', 'Match stats'], ['rules', 'How it works']]
+const KINDS = [['result', 'Match result'], ['table', 'League table'], ['preview', 'Matchday preview'], ['award', 'Award'], ['slotresults', 'Slot results'], ['digest', 'Slot digest'], ['profile', 'Player profile'], ['pcard', 'Player card'], ['titlerace', 'Title race'], ['odds', 'Title odds'], ['matchup', 'Matchup'], ['titlepick', 'Title pick'], ['champion', 'Champion'], ['h2h', 'Head-to-head'], ['fact', 'Did you know'], ['friendly', 'Friendly'], ['timeline', 'Goal timeline'], ['matchstats', 'Match stats'], ['rules', 'How it works']]
 
 export default function Share() {
   const { data, table, finals, awards, ratings, titleRace, nameOf, history, power, error } = useLeague()
@@ -113,6 +114,23 @@ export default function Share() {
       if (!titleRace) return null
       const left = data.matches.length - finals.length
       return { season, title: 'Title race', sub: `${left} matches left · ${titleRace.filter((r) => r.canWin).length} can still win`, rows: titleRace.map((r) => ({ name: r.name, pts: r.pts, max: r.maxPts, status: r.status, alive: r.canWin })) }
+    }
+    if (kind === 'odds') {
+      if (!power || !history || !titleRace) return null
+      const finished = data.season.status === 'finished'
+      const odds = buildTitleOdds({ players: data.players, matches: data.matches, table: titleRace, eloRows: power.rows, history, finished })
+      if (!odds) return null
+      return { season, title: finished ? 'Next season' : 'Title odds', sub: finished ? 'Who is favoured, from the power ratings' : `${data.matches.length - finals.length} matches left · from the power ratings`, rows: odds.map((r) => ({ name: r.name, pct: r.title })) }
+    }
+    if (kind === 'matchup') {
+      const a = pa || everyone[0]?.id, b = pb || everyone[1]?.id
+      if (!history || !power || !a || !b || a === b) return null
+      const eloOf = (id) => power.rows.find((r) => r.id === id)?.elo
+      if (eloOf(a) == null || eloOf(b) == null) return null
+      const games = allGames(history), pr = winProbs(eloOf(a), eloOf(b), drawRateOf(games))
+      const sc = likelyScore(goalTrends(playerGames(games, a)), goalTrends(playerGames(games, b)))
+      const h = headToHead(games, a, b)
+      return { season: 'All seasons', a: nameAny(a), b: nameAny(b), pa: pr.a, pd: pr.draw, pb: pr.b, eloA: Math.round(eloOf(a)), eloB: Math.round(eloOf(b)), score: sc ? `${sc.a}–${sc.b}` : null, meet: h.mp ? `${h.mp} meeting${h.mp === 1 ? '' : 's'}: ${h.w}-${h.d}-${h.l}` : 'Never met' }
     }
     if (kind === 'titlepick') {
       const picks = data.titlePicks || []
@@ -216,7 +234,7 @@ export default function Share() {
   }
   const pick = (k) => { setKind(k); setParams({ card: k }) }
   const slots = [...new Set(data.matches.map((m) => m.slot))]
-  const emptyText = { digest: 'A digest needs a slot where every game has a result.', timeline: 'No match has a screenshot with goal times yet.', matchstats: 'No match has a screenshot with stats yet.', friendly: 'No confirmed friendlies yet.', result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.', slotresults: 'No slot has been played yet.', profile: '', titlerace: '', titlepick: 'Nobody has made a title pick yet.', champion: 'The Champion card is available once the admin finishes the season.', h2h: history ? 'Pick two players who have met. If they never have, there is nothing to show yet.' : 'Loading history…', fact: history ? 'No facts yet.' : 'Loading history…' }[kind]
+  const emptyText = { digest: 'A digest needs a slot where every game has a result.', timeline: 'No match has a screenshot with goal times yet.', matchstats: 'No match has a screenshot with stats yet.', friendly: 'No confirmed friendlies yet.', result: 'No approved results yet.', table: '', preview: 'No upcoming matches.', award: 'No awards yet. They appear once results are approved.', slotresults: 'No slot has been played yet.', profile: '', titlerace: '', odds: power && history ? 'Nothing left to play, so there are no odds.' : 'Working it out…', matchup: history ? 'Pick two different players.' : 'Loading history…', titlepick: 'Nobody has made a title pick yet.', champion: 'The Champion card is available once the admin finishes the season.', h2h: history ? 'Pick two players who have met. If they never have, there is nothing to show yet.' : 'Loading history…', fact: history ? 'No facts yet.' : 'Loading history…' }[kind]
 
   return (
     <>
@@ -257,7 +275,7 @@ export default function Share() {
                 </select>
               </Field>
             )}
-            {kind === 'h2h' && (
+            {(kind === 'h2h' || kind === 'matchup') && (
               <div className="grid grid-cols-2 gap-3">
                 {[[pa || everyone[0]?.id, setPa, 'First player'], [pb || everyone[1]?.id, setPb, 'Second player']].map(([v, set, lab]) => (
                   <Field key={lab} label={lab}>

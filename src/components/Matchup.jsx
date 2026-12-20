@@ -3,6 +3,7 @@
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { allGames, formOf, goalTrends, headToHead, playerGames } from '../lib/matchStats.js'
+import { drawRateOf, likelyScore, winProbs } from '../lib/forecast.js'
 import { Card, FormPills } from './ui.jsx'
 
 const pct = (x) => `${Math.round(x * 100)}%`
@@ -36,7 +37,7 @@ function CompareRow({ label, a, b, fmt = f1, better = 'high' }) {
 
 /** `aHome` is true on a fixture (player A is at home), so the venue rows compare home form with away form. */
 export default function Matchup({ aId, bId, fixture = false, games: gamesOverride = null }) {
-  const { history, data } = useLeague()
+  const { history, data, power } = useLeague()
   const name = (id) => data.allPlayers?.find((p) => p.id === id)?.name ?? data.players.find((p) => p.id === id)?.name ?? '?'
   if (!history) return <p className="text-ink-muted">Loading history…</p>
   // `games` lets the Friendlies page compare players on friendly games only; the league keeps using history.
@@ -45,8 +46,29 @@ export default function Matchup({ aId, bId, fixture = false, games: gamesOverrid
   const la = playerGames(games, aId), lb = playerGames(games, bId)
   const ta = goalTrends(la), tb = goalTrends(lb)
   const total = h.mp || 1
+  // Who is favoured: the power ratings give the chances, the scoring habits give the likely score. League games only.
+  const elo = (id) => power?.rows.find((r) => r.id === id)?.elo
+  const showForecast = !gamesOverride && power && elo(aId) != null && elo(bId) != null
+  const fp = showForecast ? winProbs(elo(aId), elo(bId), drawRateOf(games)) : null
+  const score = showForecast ? likelyScore(ta, tb) : null
   return (
     <div className="space-y-4">
+      {fp && (
+        <Card title="Who is favoured?" right="from the power ratings">
+          <div className="grid grid-cols-3 text-center mb-2">
+            <div><p className="display text-[40px] leading-10 text-lime">{pct(fp.a)}</p><p className="label">{name(aId)} win</p></div>
+            <div><p className="display text-[40px] leading-10">{pct(fp.draw)}</p><p className="label">Draw</p></div>
+            <div><p className="display text-[40px] leading-10 text-lime">{pct(fp.b)}</p><p className="label">{name(bId)} win</p></div>
+          </div>
+          <div className="flex h-2 rounded-[2px] overflow-hidden bg-raised" role="img" aria-label={`${name(aId)} ${pct(fp.a)}, draw ${pct(fp.draw)}, ${name(bId)} ${pct(fp.b)}`}>
+            <span className="bg-lime" style={{ width: `${fp.a * 100}%` }} /><span className="bg-ink-muted" style={{ width: `${fp.draw * 100}%` }} /><span className="bg-brand-bright" style={{ width: `${fp.b * 100}%` }} />
+          </div>
+          <p className="text-ink-muted text-[13px] mt-3">
+            Power ratings {Math.round(elo(aId))} v {Math.round(elo(bId))}.{score ? <> Likely score about <span className="font-semibold text-ink">{score.a}–{score.b}</span>, from how much each scores and concedes.</> : ' No score guess yet: one of them has not played.'} An estimate, not a promise.{' '}
+            <Link to={`/share?card=matchup&a=${aId}&b=${bId}`} className="text-brand-bright">Share this as a card</Link>
+          </p>
+        </Card>
+      )}
       <Card title="Head-to-head" right={`${h.mp} meeting${h.mp === 1 ? '' : 's'}${gamesOverride ? ', friendlies' : ', all seasons'}`}>
         {h.mp === 0 ? <p className="text-ink-muted">They have never played each other. The odds lean on their form against everyone else.</p> : (
           <>
