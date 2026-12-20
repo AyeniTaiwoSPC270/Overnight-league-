@@ -38,7 +38,7 @@ Website for the 8-player FIFA league in Lagos. It replaces the spreadsheet: the 
 | **Cup and events** | A knockout or group-stage cup on the Events page, set up by the admin |
 | **Social** | Banter on every match, challenges (direct or an open board), rivalries worked out from results, and rating and position charts on each profile |
 | **Forecasts and records** | Title odds on Title race, a favoured-to-win prediction for any two players, and all-time streaks and records on Hall of fame |
-| **Season story** | A tap-through "your season" story for each player, with a voice and shareable slides |
+| **Year in review** | The admin plays the whole calendar year full-screen (league plus friendlies), then releases it so each player can play their own year from their profile |
 | **Notifications** | Optional phone notifications: a slot starts, deadline reminders, a challenge, banter on your match |
 | **Admin** | Approvals, deadlines, 3-0 forfeits, WhatsApp reminders, cup setup, awards night, spreadsheet export, an activity log, season management, all behind a PIN |
 | **Light and dark** | A theme switch in the header (dark by default, remembered on the device), and a one-page printable **season poster** |
@@ -244,12 +244,12 @@ Until `push_settings` is filled in, every push is a silent no-op.
 <a id="forecasts-records-and-stories"></a>
 <img src="docs/images/h-forecast.png" alt="Forecasts, records and stories" width="100%">
 
-<p align="center"><img src="docs/images/screens-forecast.png" alt="Title odds, who is favoured, all-time records and a season story" width="100%"></p>
+<p align="center"><img src="docs/images/screens-forecast.png" alt="Title odds, who is favoured, all-time records and the year in review" width="100%"></p>
 
 - **Title odds** (Title race). The rest of the season is played 10,000 times from each player's points now and their power rating (the Elo behind the player cards); draws happen at the league's own draw rate. Once a season is finished the card becomes **Next season: who is favoured**, a fresh double round-robin. It is an estimate: form, no-shows and forfeits are not in it. Share card: `/share?card=odds`. Code: `src/lib/forecast.js`.
 - **Who is favoured** (Head-to-head, and each fixture's Stats page). Win, draw and loss chances for any two players from their power ratings, plus a likely score from how much each scores and concedes. Share card: `/share?card=matchup`.
 - **All-time records** (Hall of fame). Longest winning, unbeaten and losing runs, biggest win, most goals in a game, highest-scoring draw and the best seasons, with ties listed. League games only; forfeits are ignored (`src/lib/records.js`).
-- **Season story.** On a player's page, **Play ...'s season story** opens a tap-through recap of their own season: record, goals, best and worst day, longest run, toughest and favourite opponent, awards, card. Every line is computed from their results; slides with nothing to say are left out. Spoken lines are recorded by `npm run voice` (finished seasons only).
+- **Year in review.** In **Admin → Year in review** pick a calendar year and start it on your own screen, so nothing is spoiled. It counts every game that year, league and friendlies together: the numbers, the champion of any season that finished that year, top scorer, best win rate and defence, biggest win, wildest game, longest run, rivalry of the year and most improved, then one story for every player (record, goals, clean sheets, best and worst day, run, toughest and favourite opponent). **Release** the year and each player gets a **Play ...'s year** button on their profile. Games are dated by when the result was approved (a friendly by when it was played). Spoken lines are recorded by `npm run voice`.
 
 <p align="center"><img src="docs/images/screens-more.png" alt="The light theme and the season poster" width="100%"></p>
 

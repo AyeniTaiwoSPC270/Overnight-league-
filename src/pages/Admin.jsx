@@ -6,12 +6,13 @@ import { reminderMessages, waLink } from '../lib/reminders.js'
 import { FORMATS, ROUND_NAMES, clearTie, cupChampion, cupTies, newCup, placeholder, reseedCup, scoreTie } from '../lib/cup.js'
 import { playerRows, resultsRows, tableRows, toCsv } from '../lib/exportCsv.js'
 import { ceremonySlides } from '../lib/fun.js'
+import { gamesInYear, yearRecapSlides, yearsWithGames } from '../lib/yearRecap.js'
 import Recap from '../components/Recap.jsx'
 import CupView from '../components/CupView.jsx'
 import GameStatsView from '../components/GameStatsView.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, Notice, PageTitle, Switch, btnDanger, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const TABS = ['Approvals', 'Reminders', 'Results', 'Cup', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons', 'Awards night', 'Export', 'Log']
+const TABS = ['Approvals', 'Reminders', 'Results', 'Cup', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons', 'Awards night', 'Year in review', 'Export', 'Log']
 
 // Runs an admin action and shows its error (wrong PIN, lockout...) instead of failing silently.
 function useRun() {
@@ -733,6 +734,50 @@ function AwardsNight() {
   )
 }
 
+// Year in review: every game of a calendar year, league and friendlies together. The admin plays it full-screen; once a
+// year is released, players can play their own year from their profile.
+function YearInReview() {
+  const { data, history, yearGames, nameOf, actions, adminPin } = useLeague()
+  const [pick, setPick] = useState('')
+  const [open, setOpen] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  if (!history || !yearGames) return <Card><p className="text-ink-muted">Loading…</p></Card>
+  const years = yearsWithGames(yearGames)
+  if (!years.length) return <Card><Empty title="No year to look back on yet">Play some games first. The year in review needs results.</Empty></Card>
+  const year = years.includes(Number(pick)) ? Number(pick) : years[0]
+  const released = (data.yearsReleased || []).includes(year)
+  const slides = yearRecapSlides(yearGames, year, nameOf, history)
+  const setRelease = async (on) => {
+    setBusy(true); setMsg(null)
+    try {
+      const next = on ? [...new Set([...(data.yearsReleased || []), year])] : (data.yearsReleased || []).filter((y) => y !== year)
+      await actions.setYearsReleased(next, adminPin)
+      setMsg({ ok: true, text: on ? `${year} is released. Players can play their own year from their profile.` : `${year} is hidden from players again.` })
+    } catch (e) { setMsg({ ok: false, text: e.message }) } finally { setBusy(false) }
+  }
+  return (
+    <Card title="Year in review">
+      <div className="space-y-4 max-w-xl">
+        <p>The whole calendar year in one go: the league year first, then one story for every player. It counts every game played that year, league and friendlies together. Start it on this screen so nothing is spoiled. Tap or use the arrow keys to move on.</p>
+        <Field label="Year">
+          <select className={inputCls} value={year} onChange={(e) => setPick(e.target.value)}>
+            {years.map((y) => <option key={y} value={y}>{y} · {gamesInYear(yearGames, y).length} games</option>)}
+          </select>
+        </Field>
+        <p className="text-ink-muted text-[13px]">{slides.length} slides. Spoken lines play once they have been recorded (<code>npm run voice</code>); until then it is silent but still has the music.</p>
+        <button className={btnPrimary} onClick={() => setOpen(slides)}>Start the {year} in review</button>
+        <div className="border-t border-line pt-4 space-y-2">
+          <p><strong>Release {year} to players:</strong> {released ? 'released' : 'not released'}. Once released, each player gets a "Play my {year}" button on their profile.</p>
+          <button className={released ? btnSecondary : btnPrimary} aria-busy={busy} disabled={busy} onClick={() => setRelease(!released)}>{released ? `Hide ${year} again` : `Release ${year}`}</button>
+          {msg && <Notice msg={msg} />}
+        </div>
+      </div>
+      {open && <Recap slides={open} title={`${year} in review`} seasonName={String(year)} onClose={() => setOpen(null)} />}
+    </Card>
+  )
+}
+
 export default function Admin() {
   const { data, error } = useLeague()
   const [tab, setTab] = useState('Approvals')
@@ -756,6 +801,7 @@ export default function Admin() {
         {tab === 'Fixtures' && <FixturesAdmin />}
         {tab === 'Seasons' && <SeasonsAdmin />}
         {tab === 'Awards night' && <AwardsNight />}
+        {tab === 'Year in review' && <YearInReview />}
         {tab === 'Export' && <ExportAdmin />}
         {tab === 'Log' && <AuditLog />}
       </AdminGate>

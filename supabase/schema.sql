@@ -1688,3 +1688,20 @@ revoke execute on function _push(jsonb), push_deadline_sweep(), _push_slot(), _p
 -- The edge function reads its settings and the device list with the service role, so that role needs explicit access.
 grant select on push_settings to service_role;
 grant select, delete on push_subscriptions to service_role;
+
+-- The yearly recap: which calendar years the admin has released to players.
+create or replace function admin_set_year_release(p_years text, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; j jsonb; y jsonb;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  begin j := p_years::jsonb; exception when others then return _fail('That is not a valid list of years.'); end;
+  if jsonb_typeof(j) <> 'array' or jsonb_array_length(j) > 30 then return _fail('That is not a valid list of years.'); end if;
+  for y in select * from jsonb_array_elements(j) loop
+    if jsonb_typeof(y) <> 'number' or (y #>> '{}') !~ '^[0-9]{4}$' or (y #>> '{}')::int not between 2000 and 2100 then return _fail('That is not a valid list of years.'); end if;
+  end loop;
+  insert into app_config values ('year_recap_released', p_years) on conflict (key) do update set value = excluded.value;
+  return jsonb_build_object('ok', true);
+end $$;
+grant execute on function admin_set_year_release(text, text) to anon, authenticated;

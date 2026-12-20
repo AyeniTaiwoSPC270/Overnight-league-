@@ -88,6 +88,7 @@ function makeSupabaseStore() {
         comments: commentRows.map((c) => ({ id: c.id, matchId: c.match_id, playerId: c.player_id, body: c.body, createdAt: c.created_at })).reverse(),
         challenges: challengeRows.map((c) => ({ id: c.id, from: c.from_id, to: c.to_id, message: c.message, status: c.status, acceptedBy: c.accepted_by, friendlyId: c.friendly_id, createdAt: c.created_at })),
         cups: parseCups(cfg.find((c) => c.key === 'cups')?.value),
+        yearsReleased: parseYears(cfg.find((c) => c.key === 'year_recap_released')?.value),
       }
     },
     // Every season's finished matches, for Seasons / All-time / Hall of fame. Player ids are global.
@@ -95,7 +96,7 @@ function makeSupabaseStore() {
       const [seasons, entries, matches, preds] = await Promise.all([
         sb.from('seasons').select('id,name,status,created_at').order('created_at').then(must),
         sb.from('entries').select('id,season_id,player:players(id,name)').then(must),
-        sb.from('matches').select('id,season_id,match_no,slot,cycle,home_entry_id,away_entry_id,home_goals,away_goals,stats,image_path,forfeit').eq('status', 'final').then(must),
+        sb.from('matches').select('id,season_id,match_no,slot,cycle,home_entry_id,away_entry_id,home_goals,away_goals,stats,image_path,forfeit,approved_at').eq('status', 'final').then(must),
         sb.from('predictions').select('player_id,match_id,home_goals,away_goals,points,match:matches!inner(season_id)').then(must),
       ])
       const entry = new Map(entries.map((e) => [e.id, e]))
@@ -105,7 +106,7 @@ function makeSupabaseStore() {
           .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
         matches: matches.filter((m) => m.season_id === season.id).map((m) => ({
           id: m.id, no: m.match_no, slot: m.slot, cycle: m.cycle,
-          home: entry.get(m.home_entry_id).player.id, away: entry.get(m.away_entry_id).player.id, hg: m.home_goals, ag: m.away_goals, stats: m.stats, imagePath: m.image_path, forfeit: m.forfeit ?? null,
+          home: entry.get(m.home_entry_id).player.id, away: entry.get(m.away_entry_id).player.id, hg: m.home_goals, ag: m.away_goals, stats: m.stats, imagePath: m.image_path, forfeit: m.forfeit ?? null, playedAt: m.approved_at,
         })),
         predictions: preds.filter((x) => x.match.season_id === season.id).map((x) => ({ playerId: x.player_id, matchId: x.match_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
       }))
@@ -156,6 +157,7 @@ function makeSupabaseStore() {
     pushStatus: (a) => rpc('push_status', { p_player: a.playerId, p_pin: a.pin, p_endpoint: a.endpoint }),
     adminAudit: async (pin) => (await rpc('admin_audit', { p_admin_pin: pin, p_limit: 300 })).rows,
     setCups: (cups, pin) => rpc('admin_set_cups', { p_cups: JSON.stringify(cups), p_admin_pin: pin }),
+    setYearsReleased: (years, pin) => rpc('admin_set_year_release', { p_years: JSON.stringify(years), p_admin_pin: pin }),
     setConfig: (key, on, pin) => rpc('admin_set_config', { p_key: CONFIG_KEYS[key], p_value: String(!!on), p_admin_pin: pin }),
     setSlotDeadline: (seasonId, slot, deadline, pin) => rpc('set_slot_deadline', { p_season: seasonId, p_slot: slot, p_deadline: deadline, p_admin_pin: pin }),
     resetPin: (playerId, newPin, pin) => rpc('reset_pin', { p_player: playerId, p_new_pin: newPin, p_admin_pin: pin }),
@@ -243,11 +245,12 @@ function makeDemoStore() {
       const seen = new Map([...state.archive.flatMap((a) => a.players), ...state.players, ...(state.extras || [])].map((p) => [p.id, { id: p.id, name: p.name }]))
       snap.allPlayers = [...seen.values()]
       snap.cups = state.cups || []
+      snap.yearsReleased = state.yearsReleased || []
       snap.comments = state.comments || []; snap.challenges = state.challenges || []
       return snap
     },
     async loadHistory() {
-      const done = (ps, ms) => ms.filter((m) => m.status === 'final').map((m) => ({ id: m.id, no: m.no, slot: m.slot, cycle: m.cycle, home: m.home, away: m.away, hg: m.hg, ag: m.ag, stats: m.stats, imagePath: m.imagePath, forfeit: m.forfeit ?? null }))
+      const done = (ps, ms) => ms.filter((m) => m.status === 'final').map((m) => ({ id: m.id, no: m.no, slot: m.slot, cycle: m.cycle, home: m.home, away: m.away, hg: m.hg, ag: m.ag, stats: m.stats, imagePath: m.imagePath, forfeit: m.forfeit ?? null, playedAt: m.approvedAt ?? null }))
       return [...state.archive, { season: state.season, players: state.players, matches: state.matches }]
         .map((x) => ({ season: x.season, players: x.players.map((p) => ({ id: p.id, name: p.name })), matches: done(x.players, x.matches), predictions: (x.predictions || state.predictions || []).filter((q) => x.matches.some((m) => m.id === q.matchId)) }))
     },
@@ -457,6 +460,7 @@ function makeDemoStore() {
     async pushStatus(a) { if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN'); return { ok: true, on: false, kinds: [] } },
     async adminAudit(pin) { adminOk(pin); return [] },
     async setCups(cups, pin) { adminOk(pin); state.cups = structuredClone(cups); save(); return { ok: true } },
+    async setYearsReleased(years, pin) { adminOk(pin); state.yearsReleased = years.filter((y) => Number.isInteger(y)); save(); return { ok: true } },
     async setConfig(key, on, pin) { adminOk(pin); if (!CONFIG_KEYS[key]) throw new Error('Unknown setting.'); state.config = { ...state.config, [key]: !!on }; save(); return { ok: true } },
     async setSlotDeadline(_s, slot, deadline, pin) { adminOk(pin); const x = state.slots.find((s) => s.slot === slot); if (!x) throw new Error('Slot not found'); x.deadline = deadline; save(); return { ok: true } },
     async resetPin(_p, newPin, pin) { adminOk(pin); if (!/^\d{4,6}$/.test(newPin)) throw new Error('A PIN is 4 to 6 digits.'); return { ok: true } },
@@ -469,6 +473,11 @@ function makeDemoStore() {
 // The cups live in one config row as JSON. A broken value must never take the site down, so anything odd reads as no cups.
 function parseCups(text) {
   try { const v = JSON.parse(text || '[]'); return Array.isArray(v) ? v : [] } catch { return [] }
+}
+
+// The years the admin has released for the yearly recap: a JSON array of whole years, anything odd reads as none.
+function parseYears(text) {
+  try { const v = JSON.parse(text || '[]'); return Array.isArray(v) ? v.filter((y) => Number.isInteger(y)).sort((a, b) => b - a) : [] } catch { return [] }
 }
 
 const CONFIG_KEYS = { autoApprove: 'auto_approve', predictOwnMatch: 'predict_own_match' }

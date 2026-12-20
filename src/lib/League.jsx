@@ -1,4 +1,5 @@
 // One place that loads the season, keeps it fresh and derives the numbers every page needs.
+import { collectGames } from './yearRecap.js'
 import { allGames } from './matchStats.js'
 import { computeRivalries } from './rivals.js'
 import { computeElo, gamesOf, playerCards } from './elo.js'
@@ -60,6 +61,8 @@ export function LeagueProvider({ children }) {
       nameOf: (id) => players.find((p) => p.id === id)?.name ?? '?',
       pendingByMatch: new Map(data.submissions.map((s) => [s.matchId, s])),
       // Every pair that has met enough times, hottest first (null until the history has loaded).
+      // Every real game (league and friendlies) dated, for the yearly recap.
+      yearGames: history ? collectGames(history, data.friendlies) : null,
       rivalries: history ? computeRivalries(allGames(history)) : null,
       // All-time power ranking (Elo) and the FIFA-style card of every player, across every season.
       power: history ? (() => {
@@ -79,7 +82,7 @@ export function LeagueProvider({ children }) {
     actions: {
       submitScore: act(store.submitScore), approve: act(store.approve), editApprove: act(store.editApprove),
       reject: act(store.reject), setResult: act(store.setResult), clearResult: act(store.clearResult),
-      forfeit: act(store.forfeit), setCups: act(store.setCups), setConfig: act(store.setConfig), setSlotDeadline: act(store.setSlotDeadline),
+      forfeit: act(store.forfeit), setCups: act(store.setCups), setYearsReleased: act(store.setYearsReleased), setConfig: act(store.setConfig), setSlotDeadline: act(store.setSlotDeadline),
       resetPin: act(store.resetPin), renamePlayer: act(store.renamePlayer), setClubs: act(store.setClubs),
       setSlotStarted: act(store.setSlotStarted), submitPrediction: act(store.submitPrediction), setTitlePick: act(store.setTitlePick), placeBet: act(store.placeBet), publishOdds: act(store.publishOdds),
       addPlayer: act(store.addPlayer), addSlot: act(store.addSlot), addCycle: act(store.addCycle), removeSlot: act(store.removeSlot), finishSeason: act(store.finishSeason), deleteSeason: act(store.deleteSeason), createSeason: act(store.createSeason),

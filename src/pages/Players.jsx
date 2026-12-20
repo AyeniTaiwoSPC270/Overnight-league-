@@ -3,7 +3,8 @@ import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, FormPills, Loading, PageTitle, Streak } from '../components/ui.jsx'
 import { awardRows, f2 } from '../lib/awardList.js'
 import { useState } from 'react'
-import { computeBadges, playerStorySlides, trashTalk } from '../lib/fun.js'
+import { computeBadges, trashTalk } from '../lib/fun.js'
+import { gamesInYear, playerYearSlides } from '../lib/yearRecap.js'
 import Recap from '../components/Recap.jsx'
 import { topRival, verdict } from '../lib/rivals.js'
 import LineChart from '../components/Charts.jsx'
@@ -73,8 +74,9 @@ function ProgressCards({ id, power, players, finals }) {
 }
 
 function Profile({ id }) {
-  const { data, table, ratings, awards, nameOf, history, power, finals, rivalries } = useLeague()
+  const { data, table, ratings, awards, nameOf, history, power, finals, rivalries, yearGames } = useLeague()
   const [story, setStory] = useState(false)
+  const releasedYears = (yearGames ? (data.yearsReleased || []).filter((y) => playerYearSlides(gamesInYear(yearGames, y), y, id, nameOf).length > 0) : [])
   const name = (pid) => data.allPlayers?.find((x) => x.id === pid)?.name ?? nameOf(pid)
   const p = data.players.find((x) => x.id === id)
   const row = table.find((r) => r.id === id)
@@ -90,7 +92,7 @@ function Profile({ id }) {
       {power && <div className="self-center sm:self-start flex flex-col items-center gap-2"><PlayerCard name={p.name} clubs={p.clubs} card={power.cards.get(id)} row={power.rows.find((r) => r.id === id)} /><Link to="/share?card=rules&rule=cards" className="text-[13px] text-brand-bright">What do these numbers mean?</Link></div>}
       <div className="flex-1 min-w-0">
       <p className="text-ink-muted italic mb-1">“{trashTalk(row, table.length)}”</p>
-      <p className="mb-3 flex flex-wrap gap-x-4"><Link to={`/share?card=profile&player=${p.id}`} className="text-brand-bright">Make a share card</Link><Link to={`/share?card=pcard&player=${p.id}`} className="text-brand-bright">Share player card</Link><Link to="/all-time" className="text-brand-bright">Power ranking</Link>{row.mp > 0 && <button type="button" onClick={() => setStory(true)} className="text-brand-bright">Play {p.name}'s season story</button>}</p>
+      <p className="mb-3 flex flex-wrap gap-x-4"><Link to={`/share?card=profile&player=${p.id}`} className="text-brand-bright">Make a share card</Link><Link to={`/share?card=pcard&player=${p.id}`} className="text-brand-bright">Share player card</Link><Link to="/all-time" className="text-brand-bright">Power ranking</Link>{releasedYears.map((y) => <button key={y} type="button" onClick={() => setStory(y)} className="text-brand-bright">Play {p.name}'s {y}</button>)}</p>
       {badges.length > 0 && <div className="flex flex-wrap gap-2 mb-4">{badges.map((b) => <span key={b.key} title={b.detail} className="label !text-ink bg-raised border border-line rounded-[6px] px-2.5 py-1">{b.label}<span className="text-lime ml-1.5 normal-case tracking-normal font-sans text-[12px]">{b.detail}</span></span>)}</div>}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
         <Stat label="Position" value={row.mp ? row.pos : '-'} /><Stat label="Points" value={row.pts} />
@@ -98,7 +100,7 @@ function Profile({ id }) {
       </div>
       </div>
       </div>
-      {story && <Recap slides={playerStorySlides(data.players, finals, data.season.name, id, power?.cards.get(id))} title={`${p.name}'s season`} seasonName={data.season.name} onClose={() => setStory(false)} />}
+      {story && <Recap slides={playerYearSlides(gamesInYear(yearGames, story), story, id, nameOf)} title={`${p.name}'s ${story}`} seasonName={String(story)} onClose={() => setStory(false)} />}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Form">
           <div className="space-y-2">

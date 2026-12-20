@@ -370,46 +370,6 @@ export function ceremonySlides(players, matches, seasonName) {
   return s
 }
 
-/**
- * "Your season": a short tap-through story for one player. Only slides with something to say appear, and nothing
- * is made up: every line comes from the player's own results. `power` is { ovr, tier } from the player card, if known.
- */
-export function playerStorySlides(players, matches, seasonName, playerId, power = null) {
-  const table = computeTable(players, matches)
-  const row = table.find((r) => r.id === playerId)
-  if (!row || !row.mp) return []
-  const log = buildLogs(players, matches).get(playerId) || []
-  const name = row.name, nameOf = (id) => players.find((p) => p.id === id)?.name ?? '?'
-  const s = []
-  const add = (key, tone, kicker, big, sub, more = {}) => s.push({ key, tone, kicker, big, sub, ...more })
-  const nth = (n) => `${n}${[, 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'}`
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
-  add('intro', 'blue', seasonName, name, 'Your season, in a minute', { say: `${name}, here is your ${seasonName}.` })
-  add('record', 'dark', 'Your record', `${row.w}-${row.d}-${row.l}`, `${plural(row.pts, 'point', 'points')} from ${plural(row.mp, 'game', 'games')} · finished ${nth(row.pos)}`, { say: `You finished ${nth(row.pos)}, with ${plural(row.pts, 'point', 'points')}.` })
-  const gf = sum(log.map((g) => g.gf)), ga = sum(log.map((g) => g.ga))
-  add('goals', 'blue', 'Goals', `${gf} for, ${ga} against`, `${(gf / row.mp).toFixed(1)} scored and ${(ga / row.mp).toFixed(1)} conceded a game${log.some((g) => g.ga === 0) ? ` · ${plural(log.filter((g) => g.ga === 0).length, 'clean sheet', 'clean sheets')}` : ''}`)
-  const best = [...log].sort((a, b) => (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf)[0]
-  if (best && best.gf > best.ga) add('best', 'lime', 'Your best day', `${best.gf}–${best.ga}`, `v ${nameOf(best.opp)} · slot ${best.slot}`, { say: `Your best day was ${best.gf} ${best.ga} against ${nameOf(best.opp)}.` })
-  const worst = [...log].sort((a, b) => (a.gf - a.ga) - (b.gf - b.ga))[0]
-  if (worst && worst.gf < worst.ga) add('worst', 'red', 'The one to forget', `${worst.gf}–${worst.ga}`, `v ${nameOf(worst.opp)} · slot ${worst.slot}`)
-  let run = 0, top = 0
-  for (const g of log) { run = g.res === 'W' ? run + 1 : 0; top = Math.max(top, run) }
-  if (top >= 2) add('streak', 'blue', 'Your run', plural(top, 'win in a row', 'wins in a row'), 'Your longest this season')
-  // The opponent they took the most from, and the one that took the most from them (by points; needs two games or a clear gap).
-  const by = new Map()
-  for (const g of log) { const o = by.get(g.opp) || { id: g.opp, pts: 0, gd: 0, mp: 0 }; o.pts += g.pts; o.gd += g.gf - g.ga; o.mp++; by.set(g.opp, o) }
-  const opp = [...by.values()]
-  const nemesis = [...opp].sort((a, b) => a.gd - b.gd)[0]
-  if (nemesis && nemesis.gd < 0) add('nemesis', 'red', 'Toughest opponent', nameOf(nemesis.id), `Goal difference ${nemesis.gd} against them`)
-  const victim = [...opp].sort((a, b) => b.gd - a.gd)[0]
-  if (victim && victim.gd > 0) add('victim', 'lime', 'Your favourite opponent', nameOf(victim.id), `Goal difference +${victim.gd} against them`)
-  const won = awardRows(computeAwards(players, matches)).filter((r) => r.name === name)
-  if (won.length) add('awards', 'lime', 'Awards', plural(won.length, 'award', 'awards'), won.map((r) => r.title).join(' · '), { confetti: true, say: `You won ${plural(won.length, 'award', 'awards')}.` })
-  if (power?.ovr != null) add('card', power.tier === 'gold' ? 'lime' : 'blue', 'Your card', `${power.ovr}`, `${power.tier[0].toUpperCase()}${power.tier.slice(1)} card · from the power ranking`)
-  add('outro', 'blue', "That's a wrap", 'Well played', `Thanks for ${seasonName}`, { say: `That was your ${seasonName}, ${name}.` })
-  return s
-}
-
 /** Slots where every match has a result, oldest first. */
 export const completeSlots = (matches) => [...new Set(matches.map((m) => m.slot))].sort((a, b) => a - b)
   .filter((slot) => matches.filter((m) => m.slot === slot).every((m) => m.status === 'final'))
