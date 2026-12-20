@@ -203,6 +203,29 @@ flow('season story: a player plays their own story and it can be closed', async 
   await ctx.close()
 })
 
+flow('small things: light theme sticks, poster loads, a running cup can be re-seeded', async (b) => {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage()
+  p.on('pageerror', (e) => { throw e })
+  await p.goto(SITE + '/'); await p.waitForTimeout(800)
+  await p.click('button[aria-label="Switch to the light theme"]'); await p.waitForTimeout(300)
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'light')
+  await p.reload(); await p.waitForTimeout(800)
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'light', 'remembered after a reload')
+  await p.click('button[aria-label="Switch to the dark theme"]'); await p.waitForTimeout(300)
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), undefined)
+  await p.goto(SITE + '/poster'); await p.waitForTimeout(1800)
+  assert.match(await p.locator('main').innerText(), /print or save as pdf/i); assert.match(await p.locator('article').innerText(), /Overnight League/i)
+  await unlock(p)
+  await p.click('button:has-text("Cup")'); await p.waitForTimeout(300)
+  await p.click('button:has-text("Knockout")'); await p.click('button:has-text("Start cup")'); await p.waitForTimeout(700)
+  await p.click('button:has-text("Change players or seeding")'); await p.waitForTimeout(300)
+  const first = p.locator('select').filter({ hasText: 'Player 1' }).first()
+  const opts = await first.locator('option').evaluateAll((os) => os.map((o) => o.value)); await first.selectOption(opts[3])
+  await p.click('button:has-text("Save changes")'); await p.waitForTimeout(700)
+  assert.ok(!(await p.locator('button:has-text("Save changes")').count()), 'the editor closed after saving')
+  await ctx.close()
+})
+
 ;(async () => {
   if (!process.env.SITE) {
     server = spawn('npx', ['vite', '--port', PORT, '--strictPort'], { stdio: 'ignore', detached: true }) // its own process group, so stopping it also stops vite

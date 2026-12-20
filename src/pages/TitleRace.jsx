@@ -31,7 +31,7 @@ export default function TitleRace() {
               <div className="relative h-6 rounded-[2px] bg-raised overflow-hidden">
                 <div className="mo-bar absolute inset-y-0 left-0 bg-white/10" style={{ width: `${(r.maxPts / top) * 100}%`, '--d': `${0.3 + i * 0.07}s` }} />
                 <div className={`mo-bar absolute inset-y-0 left-0 ${i === 0 ? 'bg-lime' : r.canWin ? 'bg-brand' : 'bg-live/70'}`} style={{ width: `${(r.pts / top) * 100}%`, '--d': `${0.5 + i * 0.07}s` }} />
-                <span className={`absolute inset-y-0 left-2 flex items-center display text-[14px] ${i === 0 ? 'text-bg' : 'text-ink'}`}><Count value={r.pts} delay={500 + i * 70} /></span>
+                <span className={`absolute inset-y-0 left-2 flex items-center display text-[14px] ${i === 0 ? 'text-[#0a0d13]' : 'text-ink'}`}><Count value={r.pts} delay={500 + i * 70} /></span>
               </div>
             </div>
           ))}

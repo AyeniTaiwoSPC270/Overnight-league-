@@ -40,6 +40,15 @@ export function newCup(format, name, seeds) {
   return { id: `cup-${Date.now()}`, name: (name || '').trim() || 'Overnight Cup', format, seeds: [...seeds], results: {} }
 }
 
+/**
+ * Change who is in the cup, or their seeding (and optionally its name). Any score that was played by a line-up
+ * that no longer exists is dropped (and so is anything that depended on it); the rest stay.
+ */
+export function reseedCup(cup, seeds, name) {
+  if (new Set(seeds).size !== 8 || seeds.length !== 8) throw new Error('A cup needs exactly 8 different players.')
+  return prune({ ...cup, seeds: [...seeds], name: (name ?? cup.name).trim() || cup.name })
+}
+
 /** Who won a tie? null until it is played, or while a level knockout tie still needs its penalties. */
 export function tieWinner(tie, knockout = tie.round !== 'G') {
   const r = tie.res

@@ -18,6 +18,7 @@
   <a href="#how-the-league-runs">Rules</a> ·
   <a href="#cup-rivals-and-banter">Cup and banter</a> ·
   <a href="#notifications">Notifications</a> ·
+  <a href="#forecasts-records-and-stories">Forecasts</a> ·
   <a href="#admin-tools">Admin</a> ·
   <a href="#share-cards">Share cards</a> ·
   <a href="#under-the-hood">Under the hood</a>
@@ -36,8 +37,11 @@ Website for the 8-player FIFA league in Lagos. It replaces the spreadsheet: the 
 | **Share cards** | Branded PNGs for WhatsApp and Instagram, drawn in the browser. Eight "How it works" cards explain the rules |
 | **Cup and events** | A knockout or group-stage cup on the Events page, set up by the admin |
 | **Social** | Banter on every match, challenges (direct or an open board), rivalries worked out from results, and rating and position charts on each profile |
+| **Forecasts and records** | Title odds on Title race, a favoured-to-win prediction for any two players, and all-time streaks and records on Hall of fame |
+| **Season story** | A tap-through "your season" story for each player, with a voice and shareable slides |
 | **Notifications** | Optional phone notifications: a slot starts, deadline reminders, a challenge, banter on your match |
 | **Admin** | Approvals, deadlines, 3-0 forfeits, WhatsApp reminders, cup setup, awards night, spreadsheet export, an activity log, season management, all behind a PIN |
+| **Light and dark** | A theme switch in the header (dark by default, remembered on the device), and a one-page printable **season poster** |
 | **Installable** | Add it to your home screen. The site opens offline with a banner, and results always come live from the database |
 
 <a id="screens"></a>
@@ -143,7 +147,7 @@ Open **Admin** and unlock with the admin PIN (the nav lock icon locks it again).
 | **Bets** | Publish the odds that bets are priced at. Publish again after results come in to refresh them. A slot's odds freeze when you start it |
 | **Friendlies** | Correct or delete any friendly |
 | **Players** | Rename, set clubs, reset a PIN |
-| **Cup** | Start a knockout or group-stage cup and enter each tie's score. Shows on the Events page |
+| **Cup** | Start a knockout or group-stage cup, enter each tie's score and change the players or seeding while it runs. Shows on the Events page |
 | **Slots** | Start a slot (locks its predictions and bets) and set its deadline |
 | **Fixtures** | Grow a season: add another cycle (a copy of cycle 1; home and away swap on even cycles), add a custom slot with the pairings you pick (a player once per slot), or remove the last slot if nothing in it has been played |
 | **Awards night** | A full-screen ceremony for the end of a season: an envelope, then the winner, one award at a time, ending with the champion. Start it on your own screen so nobody sees a result early |
@@ -158,7 +162,7 @@ Open **Admin** and unlock with the admin PIN (the nav lock icon locks it again).
 
 `/share` makes branded PNGs for WhatsApp and Instagram, in Square (1080×1080) or Story (1080×1920). They are drawn in the browser on a canvas (`src/lib/cards.js`) from the live data. On phones the Share button opens the share sheet; on desktop it downloads the PNG. The matching pages carry a "Make a share card" link.
 
-**Cards:** Match result, League table, Matchday preview, Award / Player of the Round, Slot results, Player profile, **Player card**, Title race, Title pick, Champion (once the season is finished), Head-to-head, Did you know, Friendly, Goal timeline, Match stats, **Slot digest** and **How it works**.
+**Cards:** Title odds, Matchup (who is favoured), Match result, League table, Matchday preview, Award / Player of the Round, Slot results, Player profile, **Player card**, Title race, Title pick, Champion (once the season is finished), Head-to-head, Did you know, Friendly, Goal timeline, Match stats, **Slot digest** and **How it works**.
 
 **Slot digest.** One picture for the group chat after a slot: the results, the table with who moved, and the Player of the Round. Admin → Reminders also writes the same thing as WhatsApp text (`src/lib/digest.js`); tap **Make the picture** there to open the card.
 
@@ -237,6 +241,23 @@ Migrations: `20261222_cups.sql`, `20261224_banter_challenges.sql`.
 
 Until `push_settings` is filled in, every push is a silent no-op.
 
+<a id="forecasts-records-and-stories"></a>
+<img src="docs/images/h-forecast.png" alt="Forecasts, records and stories" width="100%">
+
+<p align="center"><img src="docs/images/screens-forecast.png" alt="Title odds, who is favoured, all-time records and a season story" width="100%"></p>
+
+- **Title odds** (Title race). The rest of the season is played 10,000 times from each player's points now and their power rating (the Elo behind the player cards); draws happen at the league's own draw rate. Once a season is finished the card becomes **Next season: who is favoured**, a fresh double round-robin. It is an estimate: form, no-shows and forfeits are not in it. Share card: `/share?card=odds`. Code: `src/lib/forecast.js`.
+- **Who is favoured** (Head-to-head, and each fixture's Stats page). Win, draw and loss chances for any two players from their power ratings, plus a likely score from how much each scores and concedes. Share card: `/share?card=matchup`.
+- **All-time records** (Hall of fame). Longest winning, unbeaten and losing runs, biggest win, most goals in a game, highest-scoring draw and the best seasons, with ties listed. League games only; forfeits are ignored (`src/lib/records.js`).
+- **Season story.** On a player's page, **Play ...'s season story** opens a tap-through recap of their own season: record, goals, best and worst day, longest run, toughest and favourite opponent, awards, card. Every line is computed from their results; slides with nothing to say are left out. Spoken lines are recorded by `npm run voice` (finished seasons only).
+
+<p align="center"><img src="docs/images/screens-more.png" alt="The light theme and the season poster" width="100%"></p>
+
+- **Light theme.** The sun/moon button in the header. Dark stays the default and the choice is remembered on that device.
+- **Season poster.** `/poster` (also a **Poster** link on each Hall of fame card) lays out the champion, the final table and the awards on one page. **Print or save as PDF** uses the browser's print dialog.
+- **Edit a running cup.** Admin, Cup, **Change players or seeding**: swap a player in, change the seeding or rename it. Scores that were played by a line-up that no longer exists are dropped, the rest stay.
+- **Notification nudge.** After a score goes through, the Submit page offers to turn on notifications (once; it stays away if you say no thanks or already have them on).
+
 <a id="more-features"></a>
 <img src="docs/images/h-more.png" alt="More features" width="100%">
 
@@ -296,7 +317,7 @@ One field style (`inputCls`, `scoreInputCls`), one button family (`btnPrimary`, 
 |---|---|
 | `npm run dev` | Start the site (demo mode with no `.env.local`) |
 | `npm run build` | Production build |
-| `npm test` | Unit tests for the maths: fixtures, stats, ratings, Elo, odds, recaps, reminders, highlights, zip, cup, rivalries, export, digest, awards night, challenges |
+| `npm test` | Unit tests for the maths: fixtures, stats, ratings, Elo, odds, recaps, reminders, highlights, zip, cup, rivalries, export, digest, awards night, challenges, forecasts, records, push |
 | `npm run e2e` | Click-through tests of the real flows in a browser (needs Playwright's Chromium). GitHub Actions runs the unit tests, the build and these on every push |
 | `npm run seed` | Regenerate `supabase/seed.sql` after changing `src/lib/fixtures.js` |
 | `npm run voice` | Record recap voice lines ([Recaps](#recaps-voice-and-sound)) |

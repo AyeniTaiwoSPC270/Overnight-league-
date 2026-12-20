@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom'
-import { Lock, House, ListOrdered, CalendarDays, Target, LayoutGrid, Users, Swords, BarChart3, Handshake, Trophy, Coins, Flag, Archive, Infinity as AllTimeIcon, Medal, Flame, Zap, Bell, Crown, Share2, Shield, X, CheckCircle2, AlertTriangle, Inbox } from 'lucide-react'
+import { Lock, House, ListOrdered, CalendarDays, Target, LayoutGrid, Users, Swords, BarChart3, Handshake, Trophy, Coins, Flag, Archive, Infinity as AllTimeIcon, Medal, Flame, Zap, Bell, Sun, Moon, Crown, Share2, Shield, X, CheckCircle2, AlertTriangle, Inbox } from 'lucide-react'
 import { useLeague } from '../lib/League.jsx'
 import { useSiteMotion } from './Motion.jsx'
 
@@ -60,6 +60,7 @@ export function Layout() {
         <div className="mx-auto max-w-[1280px] px-4 flex items-center justify-between gap-4 h-14">
           <Link to="/" viewTransition className="display text-[24px] leading-none tracking-wide text-ink flex items-center">Overnight League</Link>
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             {adminPin && <button onClick={lockAdmin} className="label !text-ink flex items-center gap-1 px-2"><Lock {...ic} /> <span className="hidden sm:inline">Lock admin</span></button>}
             <Link to="/submit" viewTransition className="mo-breathe display bg-lime text-bg px-4 h-11 inline-flex items-center rounded-[6px] tracking-[0.08em] text-[15px]">Submit score</Link>
           </div>
@@ -125,6 +126,22 @@ export function Layout() {
         </div>
       </div>
     </div>
+  )
+}
+
+// Dark is the default; the choice is remembered on this device.
+export function ThemeToggle() {
+  const [light, setLight] = useState(() => document.documentElement.dataset.theme === 'light')
+  const flip = () => {
+    const next = !light
+    setLight(next)
+    if (next) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme
+    try { localStorage.setItem('overnight-theme', next ? 'light' : 'dark') } catch { /* private mode */ }
+  }
+  return (
+    <button type="button" onClick={flip} aria-pressed={light} aria-label={light ? 'Switch to the dark theme' : 'Switch to the light theme'} title={light ? 'Dark theme' : 'Light theme'} className="text-ink px-2 inline-flex items-center justify-center">
+      {light ? <Moon size={18} strokeWidth={2} aria-hidden /> : <Sun size={18} strokeWidth={2} aria-hidden />}
+    </button>
   )
 }
 

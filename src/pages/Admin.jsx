@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { oddsFromResults } from '../lib/odds.js'
 import { reminderMessages, waLink } from '../lib/reminders.js'
-import { FORMATS, ROUND_NAMES, clearTie, cupChampion, cupTies, newCup, placeholder, scoreTie } from '../lib/cup.js'
+import { FORMATS, ROUND_NAMES, clearTie, cupChampion, cupTies, newCup, placeholder, reseedCup, scoreTie } from '../lib/cup.js'
 import { playerRows, resultsRows, tableRows, toCsv } from '../lib/exportCsv.js'
 import { ceremonySlides } from '../lib/fun.js'
 import Recap from '../components/Recap.jsx'
@@ -550,6 +550,34 @@ function TieEditor({ cup, t, save }) {
 }
 
 // The cup: pick a format, confirm the seeding (from the table), then enter scores as the games are played.
+// Swap a player in, change the seeding or rename the cup while it is still running. Scores that were played by a
+// line-up that no longer exists are dropped, nothing else.
+function ReseedCup({ cup, players, save }) {
+  const { err, busy, run } = useRun()
+  const [open, setOpen] = useState(false)
+  const [seeds, setSeeds] = useState(cup.seeds)
+  const [name, setName] = useState(cup.name)
+  const setSeed = (i, id) => setSeeds((cur) => { const n = [...cur]; const j = n.indexOf(id); if (j >= 0) n[j] = n[i]; n[i] = id; return n })
+  const dropped = open ? cupTies(reseedCup(cup, seeds, name)).filter((t) => cup.results?.[t.id] && !reseedCup(cup, seeds, name).results[t.id]).length : 0
+  if (!open) return <div className="mt-4 pt-4 border-t border-line"><button className={btnSecondary} onClick={() => setOpen(true)}>Change players or seeding</button></div>
+  return (
+    <div className="mt-4 pt-4 border-t border-line space-y-3 max-w-xl">
+      <Field label="Name"><input className={inputCls} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {seeds.map((id, i) => (
+          <label key={i} className="flex items-center gap-2"><span className="display w-6 text-ink-muted">{i + 1}</span>
+            <select className={inputCls} value={id} onChange={(e) => setSeed(i, e.target.value)}>{players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>))}
+      </div>
+      <p className="text-[13px] text-ink-muted">{dropped ? `${dropped} saved score${dropped === 1 ? '' : 's'} will be removed because those players no longer meet.` : 'No saved scores are affected.'} Picking someone already in the cup swaps the two.</p>
+      <Err err={err} />
+      <div className="flex gap-3">
+        <button className={btnPrimary} aria-busy={busy} disabled={busy} onClick={() => run(async () => { await save(reseedCup(cup, seeds, name)); setOpen(false) })}>Save changes</button>
+        <button className={btnSecondary} onClick={() => { setSeeds(cup.seeds); setName(cup.name); setOpen(false) }}>Cancel</button>
+      </div>
+    </div>
+  )
+}
+
 function CupAdmin() {
   const { data, table, nameOf, adminPin, actions } = useLeague()
   const { err, busy, run } = useRun()
@@ -600,6 +628,7 @@ function CupAdmin() {
                 <p className="display text-[16px] tracking-[0.08em] mb-2">{ROUND_NAMES[r]}</p>
                 <div className="grid gap-3 lg:grid-cols-2">{ties.filter((t) => t.round === r).map((t) => <TieEditor key={t.id + (t.a || '') + (t.b || '') + JSON.stringify(t.res)} cup={cup} t={t} save={saveCup} />)}</div>
               </div>))}
+            {live && <ReseedCup cup={cup} players={data.players} save={saveCup} />}
             <div className="mt-4 pt-4 border-t border-line flex items-center gap-3">
               <button className={btnDanger} aria-busy={busy} disabled={busy} onClick={() => { if (confirm(`Delete ${cup.name}? Its bracket and results are lost.`)) run(() => actions.setCups(cups.slice(0, -1), adminPin)) }}>Delete this cup</button>
               {cupChampion(cup) && <span className="text-ink-muted">Champion: {nameOf(cupChampion(cup))}</span>}

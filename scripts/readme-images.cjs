@@ -150,6 +150,29 @@ async function main() {
     await p.screenshot({ path: path.join(RAW, 'p-charts.png') })
     await ctx.close()
   }
+
+  // phone: forecasts, records, season story, light theme, poster
+  {
+    const { ctx, p } = await demoCtx({ width: 390, height: 844 }, 2)
+    const scrollTo = async (loc, off = 70) => { await loc.first().evaluate((el, o) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - o), off); await settle(p, 900) }
+    await p.goto(SITE + '/title-race'); await settle(p, 2600)
+    await scrollTo(p.locator('h2:text-is("Title odds")'), 60); await p.screenshot({ path: path.join(RAW, 'p-odds.png') })
+    await shot(p, '/hall-of-fame', 'p-records.png', { wait: 2600 })
+    await p.goto(SITE + '/h2h?a=p4&b=p6'); await settle(p, 2600)
+    await scrollTo(p.locator('h2:text-is("Who is favoured?")'), 60); await p.screenshot({ path: path.join(RAW, 'p-favoured.png') })
+    await p.goto(SITE + '/players/p4'); await settle(p, 2200)
+    await p.click("button:has-text('season story')"); await settle(p, 1800)
+    await p.mouse.click(300, 420); await settle(p, 2600)
+    await p.screenshot({ path: path.join(RAW, 'p-story.png') })
+    await p.keyboard.press('Escape'); await settle(p, 500)
+    await shot(p, '/poster', 'p-poster.png', { wait: 2200 })
+    await p.evaluate(() => { document.documentElement.dataset.theme = 'light' })
+    await shot(p, null, 'p-poster-light.png', { wait: 500 })
+    await p.goto(SITE + '/table'); await settle(p, 1800)
+    await p.evaluate(() => { document.documentElement.dataset.theme = 'light' }); await settle(p, 600)
+    await p.screenshot({ path: path.join(RAW, 'p-light.png') })
+    await ctx.close()
+  }
   // desktop
   {
     const { ctx, p } = await demoCtx({ width: 1280, height: 800 }, 1.5)
@@ -224,6 +247,7 @@ async function main() {
     'h-recaps': ['Recaps, voice and sound', 'Stories'],
     'h-social': ['Cup, rivals and banter', 'Social'],
     'h-notify': ['Notifications', 'Push'],
+    'h-forecast': ['Forecasts, records and stories', 'Numbers'],
     'h-more': ['More features', 'Tour'],
     'h-dev': ['Commands and settings', 'Dev'],
     'h-inside': ['Under the hood', 'Tech'],
@@ -285,6 +309,15 @@ async function main() {
   await make('screens-notify.png', 1280, 790, `
     <div class="stage" style="width:1280px;height:790px;padding-top:46px">
       ${phones([['p-notify.png', 'Turn it on', 'Once per phone, with your PIN'], ['p-admin-cup.png', 'Cup setup', 'Admin picks the format'], ['p-admin-awards.png', 'Awards night', 'A season-end ceremony, no spoilers'], ['p-admin-export.png', 'Export', 'Results and tables as a spreadsheet']], 250, 36)}
+    </div>`)
+
+  await make('screens-forecast.png', 1280, 760, `
+    <div class="stage" style="width:1280px;height:760px;padding-top:46px">
+      ${phones([['p-odds.png', 'Title odds', 'The rest of the season, played 10,000 times'], ['p-favoured.png', 'Who is favoured', 'Chances and a likely score for any two'], ['p-records.png', 'All-time records', 'Streaks and big games, on Hall of fame'], ['p-story.png', 'Season story', 'Your own season, tap through']], 250, 36)}
+    </div>`)
+  await make('screens-more.png', 1280, 760, `
+    <div class="stage" style="width:1280px;height:760px;padding-top:46px">
+      ${phones([['p-light.png', 'Light theme', 'One tap in the header, remembered'], ['p-poster.png', 'Season poster', 'One page, print or save as PDF']], 250, 90)}
     </div>`)
 
   // Share card gallery

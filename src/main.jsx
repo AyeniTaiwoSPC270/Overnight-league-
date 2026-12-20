@@ -13,6 +13,7 @@ import Players from './pages/Players.jsx'
 import H2H from './pages/H2H.jsx'
 import Challenges from './pages/Challenges.jsx'
 import Notifications from './pages/Notifications.jsx'
+import Poster from './pages/Poster.jsx'
 import Rivalries from './pages/Rivalries.jsx'
 import Events from './pages/Events.jsx'
 import Awards from './pages/Awards.jsx'
@@ -45,6 +46,7 @@ createRoot(document.getElementById('root')).render(
             <Route path="friendlies" element={<Friendlies />} />
             <Route path="challenges" element={<Challenges />} />
             <Route path="notifications" element={<Notifications />} />
+            <Route path="poster" element={<Poster />} />
             <Route path="rivalries" element={<Rivalries />} />
             <Route path="events" element={<Events />} />
             <Route path="awards" element={<Awards />} />

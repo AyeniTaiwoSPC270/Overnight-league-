@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Link } from 'react-router-dom'
 import { useHistory, useLeague } from '../lib/League.jsx'
 import { computeHallOfFame } from '../lib/stats.js'
 import { awardRows } from '../lib/awardList.js'
@@ -37,7 +38,7 @@ export default function HallOfFame() {
           const won = awardRows(awards).filter((r) => r.name)
           return (
             <Card key={season.id} title={season.name} right={<Badge kind={finished ? 'ft' : 'approved'}>{finished ? 'Finished' : 'In progress'}</Badge>}>
-              <p className="label">{finished ? 'Champion' : 'Leader'}</p>
+              <p className="label flex justify-between"><span>{finished ? 'Champion' : 'Leader'}</span>{played > 0 && <Link to={`/poster?season=${season.id}`} className="text-brand-bright normal-case tracking-normal font-sans text-[13px]">Poster</Link>}</p>
               <p className="display text-[32px] leading-9 text-lime mb-3">{champion ? champion.name : 'Not decided'}{champion && <span className="text-ink-muted text-[16px]"> · {champion.pts} pts</span>}</p>
               {played === 0 ? <p className="text-ink-muted">No results yet.</p> : won.map((r) => (
                 <div key={r.title} className="flex justify-between gap-3 py-1.5 border-t border-line">

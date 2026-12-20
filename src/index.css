@@ -19,6 +19,21 @@
   --radius-card: 6px;
 }
 
+/* Light theme: switched by the toggle in the header (html[data-theme='light']). The tokens flip; the coloured
+   surfaces (blue header, lime buttons, red) keep light-on-colour or dark-on-colour text by re-scoping the tokens. */
+html[data-theme='light'] {
+  color-scheme: light;
+  --color-bg: #f3f5f9; --color-surface: #ffffff; --color-raised: #e9edf4; --color-line: #d0d7e3;
+  --color-ink: #0f1623; --color-ink-muted: #556178; --color-brand-bright: #1f4fd8; --color-draw: #6b7587;
+}
+html[data-theme='light'] .bg-brand, html[data-theme='light'] .bg-live { --color-ink: #ffffff; --color-ink-muted: #d6e1ff; color: var(--color-ink); }
+html[data-theme='light'] .bg-lime { --color-bg: #0a0d13; --color-ink: #f3f6fa; --color-ink-muted: #95a1b4; }
+html[data-theme='light'] .bg-black, html[data-theme='light'] .bg-bg\/90 { --color-ink: #f3f6fa; }
+html[data-theme='light'] .text-lime { color: #4b7a00; }
+html[data-theme='light'] .bg-lime .text-lime, html[data-theme='light'] .bg-brand .text-lime { color: inherit; }
+html[data-theme='light'] .bg-brand .text-lime, html[data-theme='light'] .bg-black .text-lime, html[data-theme='light'] .bg-black.text-lime { color: #b8f33a; }
+html[data-theme='light'] .bg-lime\/70 { background: #7aa80f; }
+
 html, body { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-size: 15px; line-height: 22px; }
 body { margin: 0; }
 table { font-variant-numeric: tabular-nums; font-size: 14px; line-height: 20px; }
@@ -181,4 +196,13 @@ button.mo-pressed[aria-busy="true"]::after { content: ""; position: absolute; le
   0% { transform: translate(0, 0) rotate(0); opacity: 1; }
   60% { transform: translate(var(--x), var(--y)) rotate(calc(var(--r) * 0.6)); opacity: 1; }
   100% { transform: translate(calc(var(--x) * 1.15), calc(var(--y) * 0.4 + 320px)) rotate(var(--r)); opacity: 0; }
+}
+
+/* Printing (the season poster): hide the site around it and print on white. */
+@media print {
+  .no-print, header, nav, footer, .skip-link, [data-print-hide] { display: none !important; }
+  html, body { background: #fff !important; color: #111 !important; }
+  .poster { border: 0 !important; max-width: none !important; background: #fff !important; --color-ink: #111; --color-ink-muted: #555; --color-line: #ccc; --color-surface: #fff; color: #111; }
+  .poster .text-lime { color: #4b7a00 !important; }
+  .poster header { display: flex !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; --color-ink: #fff; color: #fff; }
 }

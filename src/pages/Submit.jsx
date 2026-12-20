@@ -6,6 +6,22 @@ import FriendlyForm from '../components/FriendlyForm.jsx'
 import HighlightsUpload from '../components/HighlightsUpload.jsx'
 import { Field, Loading, PageTitle, btnPrimary, inputCls, scoreInputCls, Notice } from '../components/ui.jsx'
 import { celebrate } from '../lib/celebrate.js'
+import { pushSupported, needsInstall } from '../lib/push.js'
+
+// Shown once a score has gone through: a nudge to turn on notifications, unless they already are on, or it was dismissed.
+function PushNudge() {
+  const get = (k) => { try { return localStorage.getItem(k) } catch { return null } }
+  const [hidden, setHidden] = useState(() => get('overnight-push-on') === '1' || get('overnight-push-nudge') === 'no')
+  if (hidden || !(pushSupported() || needsInstall())) return null
+  const dismiss = () => { try { localStorage.setItem('overnight-push-nudge', 'no') } catch { /* private mode */ } setHidden(true) }
+  return (
+    <div className="rounded-[6px] border border-line bg-raised p-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <p className="flex-1 basis-56 text-[14px]">Want a buzz when your next slot starts, or a deadline is close?</p>
+      <Link to="/notifications" className="text-brand-bright font-semibold">Turn on notifications</Link>
+      <button type="button" onClick={dismiss} className="text-ink-muted text-[13px]">No thanks</button>
+    </div>
+  )
+}
 
 export default function Submit() {
   const { data, nameOf, actions, error } = useLeague()
@@ -53,7 +69,7 @@ export default function Submit() {
       <div className="relative grid grid-cols-2 p-1 mb-4 bg-raised border border-line rounded-[8px]">
         <span aria-hidden className="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] bg-brand rounded-[6px] transition-transform duration-300 ease-[cubic-bezier(0.2,0.9,0.3,1.2)]" style={{ transform: `translateX(${friendly ? '100%' : '0'})` }} />
         {[[false, 'League match'], [true, 'Friendly']].map(([v, t]) => (
-          <button key={t} type="button" aria-pressed={friendly === v} onClick={() => setFriendly(v)} className={`relative display h-10 rounded-[6px] tracking-[0.08em] transition-colors duration-200 ${friendly === v ? 'text-ink' : 'text-ink-muted'}`}>{t}</button>
+          <button key={t} type="button" aria-pressed={friendly === v} onClick={() => setFriendly(v)} className={`relative display h-10 rounded-[6px] tracking-[0.08em] transition-colors duration-200 ${friendly === v ? 'text-white' : 'text-ink-muted'}`}>{t}</button>
         ))}
       </div>
       {friendly ? (
@@ -109,6 +125,7 @@ export default function Submit() {
           onResult={(r) => { setShot(r); if (r.hg != null && r.ag != null) { setHg(String(r.hg)); setAg(String(r.ag)) } }} onClear={() => setShot(null)} />
 
         <Notice msg={msg} />
+        {msg?.ok && <PushNudge />}
         <button className={`${btnPrimary} w-full`} aria-busy={busy} disabled={!valid || busy}>{busy ? 'Sending…' : auto ? 'Save result' : 'Send for approval'}</button>
         <p className="text-ink-muted text-[13px]">{auto ? 'Counts on the table as soon as you send it, so check the score first. A wrong score? Tell the admin.' : 'Shows as PENDING until the admin approves it. It won\'t count on the table before then.'} Forgot your PIN? Ask the admin to reset it. <Link to="/fixtures" className="text-brand-bright">See fixtures</Link></p>
       </form>
