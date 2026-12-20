@@ -1,4 +1,5 @@
 // One place that loads the season, keeps it fresh and derives the numbers every page needs.
+import { parseLiveDraw } from './draw.js'
 import { collectGames } from './yearRecap.js'
 import { allGames } from './matchStats.js'
 import { computeRivalries } from './rivals.js'
@@ -21,6 +22,8 @@ export function LeagueProvider({ children }) {
   // Admin PIN lives only in memory for this tab. It is never written to storage.
   const [adminPin, setAdminPin] = useState(null)
   const timer = useRef(null)
+  // The draw being run right now, if any. Polled lightly (one small read) so players see it start without reloading.
+  const [liveDraw, setLiveDrawState] = useState(null)
 
   const refresh = useCallback(async () => {
     try { setData(await store.load()); setError(null) } catch (e) { setError(e.message) }
@@ -32,6 +35,13 @@ export function LeagueProvider({ children }) {
     const off = store.subscribe(() => { clearTimeout(timer.current); timer.current = setTimeout(refresh, 300) })
     return () => { clearTimeout(timer.current); off() }
   }, [refresh])
+
+  useEffect(() => {
+    let on = true
+    const poll = () => { if (document.visibilityState === 'visible') store.loadLiveDraw().then((d) => { if (on) setLiveDrawState((cur) => (JSON.stringify(cur) === JSON.stringify(d) ? cur : d)) }).catch(() => {}) }
+    poll(); const t = setInterval(poll, 4000)
+    return () => { on = false; clearInterval(t) }
+  }, [])
 
   useEffect(() => { if (data) store.loadHistory().then(setHistory).catch((e) => setHistoryError(e.message)) }, [data])
 
@@ -76,7 +86,8 @@ export function LeagueProvider({ children }) {
   const act = useCallback((fn) => async (...a) => { const r = await fn(...a); await refresh(); return r }, [refresh])
 
   const value = useMemo(() => ({
-    data, error, isDemo, refresh, history, historyError, ...(derived || {}), adminPin,
+    data, error, isDemo, refresh, history, historyError, liveDraw,
+    setLiveDraw: (d) => store.setLiveDraw(d, adminPin).then(() => setLiveDrawState(d ? parseLiveDraw(d) : null)), ...(derived || {}), adminPin,
     unlockAdmin: async (pin) => { await store.verifyAdmin(pin); setAdminPin(pin) },
     lockAdmin: () => setAdminPin(null),
     actions: {

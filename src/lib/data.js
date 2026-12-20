@@ -15,6 +15,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { season2Fixtures, generateFixtures } from './fixtures.js'
+import { parseLiveDraw } from './draw.js'
 import { checkSlip, combinedOdds, wallet } from './bets.js'
 
 const byId_ = (ms) => new Map(ms.map((m) => [m.id, m]))
@@ -157,6 +158,9 @@ function makeSupabaseStore() {
     pushStatus: (a) => rpc('push_status', { p_player: a.playerId, p_pin: a.pin, p_endpoint: a.endpoint }),
     adminAudit: async (pin) => (await rpc('admin_audit', { p_admin_pin: pin, p_limit: 300 })).rows,
     setCups: (cups, pin) => rpc('admin_set_cups', { p_cups: JSON.stringify(cups), p_admin_pin: pin }),
+    // The draw being shown right now (null when there is none). Read on its own so players can poll it cheaply.
+    async loadLiveDraw() { const r = await sb.from('app_config').select('value').eq('key', 'live_draw').then(must); return parseLiveDraw(r[0]?.value) },
+    setLiveDraw: (draw, pin) => rpc('admin_set_live_draw', { p_draw: draw ? JSON.stringify(draw) : '', p_admin_pin: pin }),
     setYearsReleased: (years, pin) => rpc('admin_set_year_release', { p_years: JSON.stringify(years), p_admin_pin: pin }),
     setConfig: (key, on, pin) => rpc('admin_set_config', { p_key: CONFIG_KEYS[key], p_value: String(!!on), p_admin_pin: pin }),
     setSlotDeadline: (seasonId, slot, deadline, pin) => rpc('set_slot_deadline', { p_season: seasonId, p_slot: slot, p_deadline: deadline, p_admin_pin: pin }),
@@ -460,6 +464,8 @@ function makeDemoStore() {
     async pushStatus(a) { if (a.pin !== PLAYER_PIN) throw new Error('Wrong PIN'); return { ok: true, on: false, kinds: [] } },
     async adminAudit(pin) { adminOk(pin); return [] },
     async setCups(cups, pin) { adminOk(pin); state.cups = structuredClone(cups); save(); return { ok: true } },
+    async loadLiveDraw() { try { return parseLiveDraw(JSON.parse(localStorage.getItem(KEY_LS))?.liveDraw) } catch { return null } },
+    async setLiveDraw(draw, pin) { adminOk(pin); state.liveDraw = draw || null; save(); return { ok: true } },
     async setYearsReleased(years, pin) { adminOk(pin); state.yearsReleased = years.filter((y) => Number.isInteger(y)); save(); return { ok: true } },
     async setConfig(key, on, pin) { adminOk(pin); if (!CONFIG_KEYS[key]) throw new Error('Unknown setting.'); state.config = { ...state.config, [key]: !!on }; save(); return { ok: true } },
     async setSlotDeadline(_s, slot, deadline, pin) { adminOk(pin); const x = state.slots.find((s) => s.slot === slot); if (!x) throw new Error('Slot not found'); x.deadline = deadline; save(); return { ok: true } },

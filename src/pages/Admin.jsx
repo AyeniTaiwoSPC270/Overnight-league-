@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { oddsFromResults } from '../lib/odds.js'
@@ -7,12 +7,14 @@ import { FORMATS, ROUND_NAMES, clearTie, cupChampion, cupTies, newCup, placehold
 import { playerRows, resultsRows, tableRows, toCsv } from '../lib/exportCsv.js'
 import { ceremonySlides } from '../lib/fun.js'
 import { gamesInYear, yearRecapSlides, yearsWithGames } from '../lib/yearRecap.js'
+import LiveDraw from '../components/LiveDraw.jsx'
+import { cupDrawSteps, cycleRevealSteps, publicDraw, seasonDrawSteps, shuffle } from '../lib/draw.js'
 import Recap from '../components/Recap.jsx'
 import CupView from '../components/CupView.jsx'
 import GameStatsView from '../components/GameStatsView.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, Notice, PageTitle, Switch, btnDanger, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const TABS = ['Approvals', 'Reminders', 'Results', 'Cup', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons', 'Awards night', 'Year in review', 'Export', 'Log']
+const TABS = ['Approvals', 'Reminders', 'Results', 'Cup', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons', 'Draw', 'Awards night', 'Year in review', 'Export', 'Log']
 
 // Runs an admin action and shows its error (wrong PIN, lockout...) instead of failing silently.
 function useRun() {
@@ -614,6 +616,10 @@ function CupAdmin() {
                   <label key={i} className="flex items-center gap-2"><span className="display w-6 text-ink-muted">{i + 1}</span>
                     <select className={inputCls} value={id} onChange={(e) => setSeed(i, e.target.value)}>{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>))}
               </div>
+              <div className="mt-3"><span className="label block mb-1">Or draw the seeding live</span>
+                <DrawLauncher title={`${name.trim() || 'Overnight Cup'} draw`} startLabel="Draw the seeding live" disabled={data.players.length < 8} pool={data.players.map((p) => p.name)}
+                  make={() => { const order = shuffle(data.players.map((p) => p.id)).slice(0, 8); return { steps: cupDrawSteps(order, format, nameOf), result: order } }}
+                  finishLabel="Use this seeding" onFinish={(order) => setSeeds(order)} /></div>
               <p className="text-[13px] text-ink-muted mt-1">Starts as the current table. {format === 'knockout' ? '1 plays 8, 4 plays 5, 2 plays 7, 3 plays 6.' : 'Group A is seeds 1, 4, 5, 8. Group B is seeds 2, 3, 6, 7.'}</p>
             </div>
             <Err err={err} />
@@ -734,6 +740,100 @@ function AwardsNight() {
   )
 }
 
+// Runs one draw. `make()` returns { steps, result } (random, worked out up front and locked in); the steps are revealed one at a
+// time. "Show on everyone's phones" writes only the steps revealed so far to the shared row, so nothing is spoiled.
+function DrawLauncher({ title, make, pool, finishLabel, onFinish, disabled, startLabel = 'Start the draw' }) {
+  const { setLiveDraw } = useLeague()
+  const [mode, setMode] = useState('screen')
+  const [style, setStyle] = useState('balls')
+  const [run, setRun] = useState(null) // { draw, result, shown }
+  const [err, setErr] = useState('')
+  const live = useRef(false)
+  const publish = (draw, shown) => (mode === 'phones' ? setLiveDraw(publicDraw(draw, shown)).catch((e) => setErr(e.message)) : Promise.resolve())
+  const begin = async () => {
+    setErr('')
+    const { steps, result } = make()
+    const draw = { id: `d${Date.now()}`, title, style, steps }
+    live.current = mode === 'phones'
+    setRun({ draw, result, shown: 0 }); await publish(draw, 0)
+  }
+  const close = () => { setRun(null); if (live.current) { live.current = false; setLiveDraw(null).catch(() => {}) } }
+  useEffect(() => () => { if (live.current) setLiveDraw(null).catch(() => {}) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const seg = (on) => `px-3 h-11 rounded-[6px] border ${on ? 'border-brand-bright bg-brand/15' : 'border-line bg-raised'}`
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Where to show it">
+        <button type="button" aria-pressed={mode === 'screen'} className={seg(mode === 'screen')} onClick={() => setMode('screen')}>This screen only</button>
+        <button type="button" aria-pressed={mode === 'phones'} className={seg(mode === 'phones')} onClick={() => setMode('phones')}>Show on everyone's phones</button>
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Style">
+        <button type="button" aria-pressed={style === 'balls'} className={seg(style === 'balls')} onClick={() => setStyle('balls')}>Lottery ball</button>
+        <button type="button" aria-pressed={style === 'cards'} className={seg(style === 'cards')} onClick={() => setStyle('cards')}>Flip cards</button>
+      </div>
+      <button type="button" className={btnPrimary} disabled={disabled} onClick={begin}>{startLabel}</button>
+      <Err err={err} />
+      {run && (
+        <LiveDraw title={title} steps={run.draw.steps.slice(0, run.shown)} total={run.draw.steps.length} style={style} pool={pool} onClose={close}
+          onNext={async () => { const n = run.shown + 1; setRun((r) => ({ ...r, shown: n })); await publish(run.draw, n) }}>
+          <button type="button" className={btnSecondary} onClick={begin}>Draw again</button>
+          {onFinish && <button type="button" className={btnPrimary} onClick={async () => { try { await onFinish(run.result); close() } catch (e) { setErr(e.message); close() } }}>{finishLabel}</button>}
+          <button type="button" className={btnSecondary} onClick={close}>Close</button>
+        </LiveDraw>
+      )}
+    </div>
+  )
+}
+
+function DrawAdmin() {
+  const { data, adminPin, actions, nameOf } = useLeague()
+  const { err, busy, run } = useRun()
+  const everyone = data.allPlayers
+  const [name, setName] = useState(`Season ${Math.max(0, ...data.seasons.map((s) => Number(/(\d+)\s*$/.exec(s.name)?.[1]) || 0)) + 1}`)
+  const [picked, setPicked] = useState(() => new Set(data.players.map((p) => p.id)))
+  const [cycle, setCycle] = useState(1)
+  const [done, setDone] = useState('')
+  const cycles = [...new Set(data.matches.map((m) => m.cycle))].sort((a, b) => a - b)
+  const n = picked.size
+  const valid = n >= 2 && n % 2 === 0 && name.trim().length > 0
+  const nameIn = (id) => everyone.find((p) => p.id === id)?.name ?? nameOf(id)
+  const toggle = (id) => setPicked((cur) => { const x = new Set(cur); if (x.has(id)) x.delete(id); else x.add(id); return x })
+  const chosen = everyone.filter((p) => picked.has(p.id)).map((p) => p.id)
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card title="Draw a new season">
+        <div className="space-y-4">
+          <p>Draws each player's number. The whole home-and-away schedule follows from the numbers, so this decides every pairing. Redraw as often as you like before you confirm.</p>
+          <Field label="Season name"><input className={inputCls} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <div className="grid grid-cols-2 gap-1">
+            {everyone.map((p) => (
+              <label key={p.id} className="flex items-center gap-2 h-11 px-2 border border-line rounded-[6px] bg-raised">
+                <input type="checkbox" className="!min-h-0 w-5 h-5" checked={picked.has(p.id)} onChange={() => toggle(p.id)} /><span>{p.name}</span>
+              </label>))}
+          </div>
+          {!valid && <p className="text-[13px] text-ink-muted">Pick an even number of players (at least 2) and give the season a name.</p>}
+          <DrawLauncher title={`${name.trim() || 'New season'} draw`} disabled={!valid} pool={chosen.map(nameIn)}
+            make={() => { const order = shuffle(chosen); return { steps: seasonDrawSteps(order, nameIn), result: order } }}
+            finishLabel={`Start ${name.trim() || 'the season'} with this order`}
+            onFinish={(order) => run(async () => { await actions.createSeason(name.trim(), order, adminPin); setDone(`${name.trim()} started with the drawn order.`) })} />
+          <Err err={err} /><Done text={done} />
+          {busy && <p className="text-ink-muted">Starting the season…</p>}
+        </div>
+      </Card>
+      <Card title="Reveal a cycle's fixtures">
+        <div className="space-y-4">
+          <p>Before a cycle starts, unveil who plays whom in each slot. Nothing is re-drawn: this reveals the schedule that is already set for {data.season.name}.</p>
+          <Field label="Cycle">
+            <select className={inputCls} value={cycle} onChange={(e) => setCycle(Number(e.target.value))}>{cycles.map((c) => <option key={c} value={c}>Cycle {c}</option>)}</select>
+          </Field>
+          <DrawLauncher title={`${data.season.name}: cycle ${cycle}`} startLabel="Start the reveal" disabled={!cycles.length} pool={data.players.map((p) => p.name)}
+            make={() => ({ steps: cycleRevealSteps(data.matches, cycle, nameOf), result: null })} />
+        </div>
+      </Card>
+      <p className="text-[13px] text-ink-muted lg:col-span-2">Cup seeding has its own live draw under the Cup tab. "Show on everyone's phones" puts a banner on every player's screen; they tap it to watch as each result lands.</p>
+    </div>
+  )
+}
+
 // Year in review: every game of a calendar year, league and friendlies together. The admin plays it full-screen; once a
 // year is released, players can play their own year from their profile.
 function YearInReview() {
@@ -800,6 +900,7 @@ export default function Admin() {
         {tab === 'Predictions' && <PredictionsAdmin />}
         {tab === 'Fixtures' && <FixturesAdmin />}
         {tab === 'Seasons' && <SeasonsAdmin />}
+        {tab === 'Draw' && <DrawAdmin />}
         {tab === 'Awards night' && <AwardsNight />}
         {tab === 'Year in review' && <YearInReview />}
         {tab === 'Export' && <ExportAdmin />}

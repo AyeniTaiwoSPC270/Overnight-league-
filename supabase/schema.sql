@@ -1705,3 +1705,22 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 grant execute on function admin_set_year_release(text, text) to anon, authenticated;
+
+-- The live draw: the steps revealed so far, shown to players while the admin runs a draw.
+create or replace function admin_set_live_draw(p_draw text, p_admin_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare err text; j jsonb;
+begin
+  err := _check_admin(p_admin_pin);
+  if err is not null then return _fail(err); end if;
+  if p_draw is null or length(trim(p_draw)) = 0 then
+    delete from app_config where key = 'live_draw';
+    return jsonb_build_object('ok', true);
+  end if;
+  if length(p_draw) > 20000 then return _fail('That draw is too big.'); end if;
+  begin j := p_draw::jsonb; exception when others then return _fail('That is not a valid draw.'); end;
+  if jsonb_typeof(j) <> 'object' or jsonb_typeof(j->'shown') is distinct from 'array' then return _fail('That is not a valid draw.'); end if;
+  insert into app_config values ('live_draw', p_draw) on conflict (key) do update set value = excluded.value;
+  return jsonb_build_object('ok', true);
+end $$;
+grant execute on function admin_set_live_draw(text, text) to anon, authenticated;

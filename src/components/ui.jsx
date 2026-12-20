@@ -31,8 +31,11 @@ function useOnline() {
   return on
 }
 
+import LiveDraw from './LiveDraw.jsx'
+
 export function Layout() {
-  const { isDemo, adminPin, lockAdmin } = useLeague()
+  const { isDemo, adminPin, lockAdmin, liveDraw } = useLeague()
+  const [watching, setWatching] = useState(false)
   // Keying the page by its path remounts it on every tab change, so its entrance animation plays again.
   const { pathname } = useLocation()
   const [more, setMore] = useState(false)
@@ -56,6 +59,10 @@ export function Layout() {
     <div className="min-h-screen flex flex-col">
       <a href="#main" onClick={(e) => { e.preventDefault(); const m = document.getElementById('main'); m?.focus(); m?.scrollIntoView() }} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 display bg-lime text-bg px-4 h-11 inline-flex items-center rounded-[6px]">Skip to content</a>
       {!online && <p role="status" className="bg-live text-ink text-center text-[14px] py-1.5 px-4">You are offline. What you see may be out of date, and scores cannot be sent until you are back online.</p>}
+      {liveDraw && !adminPin && (
+        <button type="button" onClick={() => setWatching(true)} className="bg-lime text-bg display tracking-[0.1em] text-center py-2 px-4 w-full">● LIVE DRAW: {liveDraw.title}. Tap to watch</button>
+      )}
+      {watching && liveDraw && <LiveDraw title={liveDraw.title} steps={liveDraw.shown} total={liveDraw.total} style={liveDraw.style} onClose={() => setWatching(false)} />}
       <header className="bg-brand [view-transition-name:site-header]">
         <div className="mx-auto max-w-[1280px] px-4 flex items-center justify-between gap-4 h-14">
           <Link to="/" viewTransition className="display text-[24px] leading-none tracking-wide text-ink flex items-center">Overnight League</Link>

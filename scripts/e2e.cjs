@@ -190,6 +190,36 @@ flow('forecasts: title odds, all-time records and a matchup prediction show up',
   await ctx.close()
 })
 
+flow('live draw: cycle reveal on phones, season draw redone then confirmed', async (b) => {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const a = await ctx.newPage()
+  a.on('pageerror', (e) => { throw e })
+  await unlock(a)
+  await a.click('button:has-text("Draw")'); await a.waitForTimeout(500)
+  const dlg = a.locator('[role=dialog]')
+  const drawNext = async () => { await dlg.locator('button:has-text("Start the draw"), button:has-text("Draw next")').click(); await a.waitForTimeout(1900) }
+  // Cycle reveal, shown on phones: a second page must see the banner and only what has been revealed.
+  await a.locator('main').getByRole('button', { name: "Show on everyone's phones" }).last().click()
+  await a.locator('button:has-text("Start the reveal")').click(); await a.waitForTimeout(600)
+  await drawNext()
+  const v = await ctx.newPage(); await v.goto(SITE + '/'); await v.waitForTimeout(5500)
+  assert.match(await v.locator('body').innerText(), /LIVE DRAW/i)
+  await v.click('button:has-text("Tap to watch")'); await v.waitForTimeout(600)
+  assert.match(await v.locator('body').innerText(), /1 of \d+ drawn/)
+  assert.ok(!/Slot 2\b/i.test(await v.locator('body').innerText()), 'later slots not revealed yet')
+  await v.close()
+  await a.click('button[aria-label="Close the draw"]'); await a.waitForTimeout(500)
+  // Season draw: draw all 8, draw again, then confirm.
+  await a.locator('main button:has-text("Start the draw")').first().click(); await a.waitForTimeout(500)
+  for (let i = 0; i < 8; i++) await drawNext()
+  assert.match(await a.locator('body').innerText(), /8 of 8 drawn/)
+  await dlg.locator('button:has-text("Draw again")').click(); await a.waitForTimeout(500)
+  assert.match(await a.locator('body').innerText(), /0 of 8 drawn/)
+  for (let i = 0; i < 8; i++) await drawNext()
+  await dlg.locator('button:has-text("with this order")').click(); await a.waitForTimeout(1200)
+  assert.match(await a.locator('main').innerText(), /started with the drawn order/i)
+  await ctx.close()
+})
+
 flow('year in review: the admin plays it, releases it, and a player then plays their own year', async (b) => {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage()
   p.on('pageerror', (e) => { throw e })
