@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeRecap, computeRivalry, computeBadges, trashTalk, leagueSlides, recapSlides, leagueWrapped, playerWrapped, computeProgress, ceremonySlides, slotSlides, completeSlots } from './fun.js'
+import { computeRecap, computeRivalry, computeBadges, trashTalk, leagueSlides, recapSlides, leagueWrapped, playerWrapped, computeProgress, ceremonySlides, playerStorySlides, slotSlides, completeSlots } from './fun.js'
 import { buildLogs, computeTable } from './stats.js'
 
 const P = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }]
@@ -154,5 +154,30 @@ describe('awards night', () => {
   it('skips awards nobody won and the champion when nothing was played', () => {
     const empty = ceremonySlides(P, [], 'Season 9')
     expect(empty.map((x) => x.key)).toEqual(['intro', 'outro'])
+  })
+})
+
+describe('player season story', () => {
+  const FM = M.map((m) => ({ ...m, status: 'final' }))
+  it('tells one player their own season, with nothing made up', () => {
+    const s = playerStorySlides(P, FM, 'Season 9', 'a', { ovr: 81, tier: 'gold' })
+    const by = Object.fromEntries(s.map((x) => [x.key, x]))
+    expect(s[0].key).toBe('intro'); expect(s.at(-1).key).toBe('outro')
+    expect(by.record.big).toBe('2-1-0'); expect(by.record.sub).toMatch(/7 points from 3 games · finished 1st/)
+    expect(by.goals.big).toBe('9 for, 3 against')
+    expect(by.best.big).toBe('5–0'); expect(by.best.sub).toMatch(/v B/)
+    expect(by.card.big).toBe('81'); expect(by.card.sub).toMatch(/Gold/)
+  })
+  it('skips slides with nothing to say', () => {
+    const keys = playerStorySlides(P, FM, 'Season 9', 'c').map((x) => x.key)
+    expect(keys).not.toContain('best'); expect(keys).not.toContain('streak'); expect(keys).not.toContain('card'); expect(keys).toContain('worst')
+  })
+  it('is empty for a player with no games', () => {
+    expect(playerStorySlides(P, FM.slice(0, 1), 'Season 9', 'c')).toEqual([])
+    expect(playerStorySlides(P, FM, 'Season 9', 'nobody')).toEqual([])
+  })
+  it('says ordinals right', () => {
+    const t = playerStorySlides(P, FM, 'S', 'b').find((x) => x.key === 'record')
+    expect(t.sub).toMatch(/finished (2nd|3rd)/)
   })
 })

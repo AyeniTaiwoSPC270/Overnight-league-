@@ -190,6 +190,19 @@ flow('forecasts: title odds, all-time records and a matchup prediction show up',
   await ctx.close()
 })
 
+flow('season story: a player plays their own story and it can be closed', async (b) => {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const p = await ctx.newPage()
+  p.on('pageerror', (e) => { throw e })
+  await p.goto(SITE + '/players/p4'); await p.waitForTimeout(1800)
+  await p.click("button:has-text('season story')"); await p.waitForTimeout(1500)
+  assert.match(await p.locator('body').innerText(), /Your season, in a minute/i)
+  await p.mouse.click(300, 420); await p.waitForTimeout(2200)
+  assert.match(await p.locator('body').innerText(), /Your record/i)
+  await p.keyboard.press('Escape'); await p.waitForTimeout(500)
+  assert.ok(!/Your record/i.test(await p.locator('body').innerText()), 'story closed')
+  await ctx.close()
+})
+
 ;(async () => {
   if (!process.env.SITE) {
     server = spawn('npx', ['vite', '--port', PORT, '--strictPort'], { stdio: 'ignore', detached: true }) // its own process group, so stopping it also stops vite
