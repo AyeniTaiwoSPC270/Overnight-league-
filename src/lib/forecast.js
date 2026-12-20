@@ -19,14 +19,24 @@ export function winProbs(eloA = ELO_START, eloB = ELO_START, drawRate = DEFAULT_
   return { a, draw, b }
 }
 
+// How many goals of winning margin one full "unit" of win-chance gap is worth (win chance for A minus win chance for B).
+// Fitted on this league's own games: the harder a favourite is favoured, the bigger the usual margin.
+export const GOALS_PER_EDGE = 3.4
+
 /**
- * Likely score: each side's scoring rate blended with what the other side usually concedes.
- * ta, tb: goalTrends() of the two players. Rounded to whole goals for display; `ga`/`gb` keep the decimals.
+ * Likely score. How many goals there will be comes from the two players' own games (this league is high scoring,
+ * about 9 a game); who is ahead, and by how much, comes from the win chances, so the score always agrees with them.
+ * ta, tb: goalTrends() of the two players; probs: winProbs(). `ga`/`gb` keep the decimals.
  */
-export function likelyScore(ta, tb) {
-  if (!ta?.mp || !tb?.mp) return null
-  const ga = (ta.avgFor + tb.avgAgainst) / 2, gb = (tb.avgFor + ta.avgAgainst) / 2
-  return { ga, gb, a: Math.round(ga), b: Math.round(gb) }
+export function likelyScore(ta, tb, probs) {
+  if (!ta?.mp || !tb?.mp || !probs) return null
+  const total = (ta.avgTotal + tb.avgTotal) / 2
+  const margin = GOALS_PER_EDGE * (probs.a - probs.b)
+  const ga = Math.max(0, (total + margin) / 2), gb = Math.max(0, (total - margin) / 2)
+  let a = Math.round(ga), b = Math.round(gb)
+  // Rounding must not turn a clear favourite into a draw.
+  if (a === b && Math.abs(margin) >= 0.75) { if (margin > 0) a++; else b++ }
+  return { ga, gb, a, b }
 }
 
 // A small seedable random generator so a simulation can be repeated exactly in a test.

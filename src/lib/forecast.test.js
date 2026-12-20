@@ -27,11 +27,25 @@ describe('drawRateOf', () => {
 })
 
 describe('likelyScore', () => {
-  it('blends scoring with what the other side concedes', () => {
-    const s = likelyScore({ mp: 10, avgFor: 6, avgAgainst: 4 }, { mp: 10, avgFor: 4, avgAgainst: 6 })
-    expect(s.ga).toBe(6); expect(s.gb).toBe(4); expect([s.a, s.b]).toEqual([6, 4])
+  const t = (avgTotal) => ({ mp: 10, avgTotal })
+  it('takes the number of goals from their games and the margin from the win chances', () => {
+    const s = likelyScore(t(9), t(9), { a: 0.7, draw: 0.1, b: 0.2 }) // edge 0.5 -> margin 1.7
+    expect(s.ga + s.gb).toBeCloseTo(9, 10); expect(s.ga - s.gb).toBeCloseTo(1.7, 10); expect([s.a, s.b]).toEqual([5, 4])
   })
-  it('says nothing without games', () => { expect(likelyScore({ mp: 0 }, { mp: 3 })).toBeNull() })
+  it('always agrees with the favourite', () => {
+    for (const edge of [0.3, 0.5, 0.7, 0.9]) {
+      const s = likelyScore(t(9), t(9), { a: (1 + edge) / 2 - 0.05, draw: 0.1, b: (1 - edge) / 2 - 0.05 })
+      expect(s.a).toBeGreaterThan(s.b)
+    }
+    const s = likelyScore(t(9), t(9), { a: 0.2, draw: 0.1, b: 0.7 }); expect(s.b).toBeGreaterThan(s.a)
+  })
+  it('allows a level score only for an even game', () => {
+    const s = likelyScore(t(8), t(8), { a: 0.45, draw: 0.1, b: 0.45 }); expect(s.a).toBe(s.b)
+  })
+  it('never goes below zero goals', () => {
+    const s = likelyScore(t(2), t(2), { a: 0.95, draw: 0.05, b: 0 }); expect(s.gb).toBe(0); expect(s.a).toBeGreaterThan(s.b)
+  })
+  it('says nothing without games', () => { expect(likelyScore({ mp: 0 }, t(3), { a: 0.5, draw: 0, b: 0.5 })).toBeNull() })
 })
 
 describe('simulateTitle', () => {

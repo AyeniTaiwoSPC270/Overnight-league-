@@ -50,7 +50,7 @@ export default function Matchup({ aId, bId, fixture = false, games: gamesOverrid
   const elo = (id) => power?.rows.find((r) => r.id === id)?.elo
   const showForecast = !gamesOverride && power && elo(aId) != null && elo(bId) != null
   const fp = showForecast ? winProbs(elo(aId), elo(bId), drawRateOf(games)) : null
-  const score = showForecast ? likelyScore(ta, tb) : null
+  const score = showForecast ? likelyScore(ta, tb, fp) : null
   return (
     <div className="space-y-4">
       {fp && (
@@ -64,7 +64,7 @@ export default function Matchup({ aId, bId, fixture = false, games: gamesOverrid
             <span className="bg-lime" style={{ width: `${fp.a * 100}%` }} /><span className="bg-ink-muted" style={{ width: `${fp.draw * 100}%` }} /><span className="bg-brand-bright" style={{ width: `${fp.b * 100}%` }} />
           </div>
           <p className="text-ink-muted text-[13px] mt-3">
-            Power ratings {Math.round(elo(aId))} v {Math.round(elo(bId))}.{score ? <> Likely score about <span className="font-semibold text-ink">{score.a}–{score.b}</span>, from how much each scores and concedes.</> : ' No score guess yet: one of them has not played.'} An estimate, not a promise.{' '}
+            Power ratings {Math.round(elo(aId))} v {Math.round(elo(bId))}.{score ? <> Likely score about <span className="font-semibold text-ink">{score.a}–{score.b}</span>: the goals they usually have, split by the win chances.</> : ' No score guess yet: one of them has not played.'} An estimate, not a promise.{' '}
             <Link to={`/share?card=matchup&a=${aId}&b=${bId}`} className="text-brand-bright">Share this as a card</Link>
           </p>
         </Card>

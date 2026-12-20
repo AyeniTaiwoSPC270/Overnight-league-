@@ -128,7 +128,7 @@ export default function Share() {
       const eloOf = (id) => power.rows.find((r) => r.id === id)?.elo
       if (eloOf(a) == null || eloOf(b) == null) return null
       const games = allGames(history), pr = winProbs(eloOf(a), eloOf(b), drawRateOf(games))
-      const sc = likelyScore(goalTrends(playerGames(games, a)), goalTrends(playerGames(games, b)))
+      const sc = likelyScore(goalTrends(playerGames(games, a)), goalTrends(playerGames(games, b)), pr)
       const h = headToHead(games, a, b)
       return { season: 'All seasons', a: nameAny(a), b: nameAny(b), pa: pr.a, pd: pr.draw, pb: pr.b, eloA: Math.round(eloOf(a)), eloB: Math.round(eloOf(b)), score: sc ? `${sc.a}–${sc.b}` : null, meet: h.mp ? `${h.mp} meeting${h.mp === 1 ? '' : 's'}: ${h.w}-${h.d}-${h.l}` : 'Never met' }
     }
