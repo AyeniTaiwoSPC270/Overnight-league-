@@ -157,7 +157,8 @@
     "a": 0.0,
     "b": 1.0667,
     "film": null,
-    "ring": 1
+    "ring": 1,
+    "b3d": "h-ring"
    },
    {
     "slot": "h-goal1",
@@ -165,7 +166,8 @@
     "a": 1.0667,
     "b": 1.6,
     "film": "Goal 1, PS5 recording",
-    "side": 1
+    "side": 1,
+    "b3d": "h-goal1"
    },
    {
     "slot": "h-scream1",
@@ -173,7 +175,8 @@
     "a": 1.6,
     "b": 2.1333,
     "film": "Reaction 1",
-    "mood": 0
+    "mood": 0,
+    "b3d": "t05-scream"
    },
    {
     "slot": "t16-phone",
@@ -181,7 +184,8 @@
     "a": 2.1333,
     "b": 2.6667,
     "film": null,
-    "ring": 1
+    "ring": 1,
+    "b3d": "h-ring"
    },
    {
     "slot": "t03-hands",
@@ -196,7 +200,8 @@
     "a": 3.2,
     "b": 3.7333,
     "film": "Goal 2, PS5 recording",
-    "side": -1
+    "side": -1,
+    "b3d": "h-goal2"
    },
    {
     "slot": "t04-backs",
@@ -211,7 +216,8 @@
     "a": 4.2667,
     "b": 4.8,
     "film": null,
-    "ring": 1
+    "ring": 1,
+    "b3d": "h-ring"
    },
    {
     "slot": "h-goal3",
@@ -219,7 +225,8 @@
     "a": 4.8,
     "b": 5.3333,
     "film": "Goal 3, PS5 recording",
-    "side": 1
+    "side": 1,
+    "b3d": "h-goal1"
    },
    {
     "slot": "h-scream2",
@@ -227,7 +234,8 @@
     "a": 5.3333,
     "b": 5.8667,
     "film": "Reaction 2",
-    "mood": 1
+    "mood": 1,
+    "b3d": "h-scream2"
    },
    {
     "slot": null,
@@ -237,7 +245,8 @@
     "film": null,
     "home": "SPECSTAR",
     "res": "15–0",
-    "away": "VINCENT"
+    "away": "VINCENT",
+    "b3d": "h-s15"
    },
    {
     "slot": "t16-phone",
@@ -245,7 +254,8 @@
     "a": 6.4,
     "b": 6.9333,
     "film": null,
-    "ring": 1
+    "ring": 1,
+    "b3d": "h-ring"
    },
    {
     "slot": "t02-arrive",
@@ -270,7 +280,8 @@
     "film": null,
     "home": "ONOME",
     "res": "9–9",
-    "away": "NATTY"
+    "away": "NATTY",
+    "b3d": "h-s99"
    },
    {
     "slot": "t16-phone",
@@ -278,7 +289,8 @@
     "a": 8.5333,
     "b": 8.8,
     "film": null,
-    "ring": 1
+    "ring": 1,
+    "b3d": "h-ring"
    },
    {
     "slot": "h-goal1",
@@ -286,7 +298,8 @@
     "a": 8.8,
     "b": 9.0667,
     "film": "Goal 1, PS5 recording",
-    "side": 1
+    "side": 1,
+    "b3d": "h-goal1"
    },
    {
     "slot": "h-scream1",
@@ -294,7 +307,8 @@
     "a": 9.0667,
     "b": 9.3333,
     "film": "Reaction 1",
-    "mood": 0
+    "mood": 0,
+    "b3d": "t05-scream"
    },
    {
     "slot": "t06-specstar",
@@ -320,7 +334,8 @@
     "film": null,
     "home": "ONOME",
     "res": "6–10",
-    "away": "SPECSTAR"
+    "away": "SPECSTAR",
+    "b3d": "h-s106"
    },
    {
     "slot": "h-scream2",
@@ -328,7 +343,8 @@
     "a": 10.1333,
     "b": 10.4,
     "film": "Reaction 2",
-    "mood": 1
+    "mood": 1,
+    "b3d": "h-scream2"
    },
    {
     "slot": "h-goal2",
@@ -336,7 +352,8 @@
     "a": 10.4,
     "b": 10.6667,
     "film": "Goal 2, PS5 recording",
-    "side": -1
+    "side": -1,
+    "b3d": "h-goal2"
    },
    {
     "slot": "t16-phone",
@@ -344,7 +361,8 @@
     "a": 10.6667,
     "b": 10.9333,
     "film": null,
-    "ring": 1
+    "ring": 1,
+    "b3d": "h-ring"
    },
    {
     "slot": "t03-hands",
@@ -361,7 +379,8 @@
     "film": null,
     "home": "ZION",
     "res": "2–11",
-    "away": "TOLU"
+    "away": "TOLU",
+    "b3d": "h-s112"
    },
    {
     "slot": "t15-vincent",
@@ -383,7 +402,8 @@
     "a": 12.0,
     "b": 12.2667,
     "film": "Goal 3, PS5 recording",
-    "side": 1
+    "side": 1,
+    "b3d": "h-goal1"
    },
    {
     "slot": "h-scream1",
@@ -391,7 +411,8 @@
     "a": 12.2667,
     "b": 12.5333,
     "film": "Reaction 1",
-    "mood": 0
+    "mood": 0,
+    "b3d": "t05-scream"
    },
    {
     "slot": "t04-backs",
@@ -406,7 +427,8 @@
     "a": 12.8,
     "b": 13.0667,
     "film": "Reaction 2",
-    "mood": 1
+    "mood": 1,
+    "b3d": "h-scream2"
    },
    {
     "slot": "h-goal1",
@@ -414,7 +436,8 @@
     "a": 13.0667,
     "b": 13.3333,
     "film": "Goal 1, PS5 recording",
-    "side": 1
+    "side": 1,
+    "b3d": "h-goal1"
    },
    {
     "slot": null,
@@ -424,7 +447,8 @@
     "film": null,
     "home": "SPECSTAR",
     "res": "15–0",
-    "away": "VINCENT"
+    "away": "VINCENT",
+    "b3d": "h-s15"
    },
    {
     "slot": "h-scream1",
@@ -432,7 +456,8 @@
     "a": 13.6,
     "b": 13.8667,
     "film": "Reaction 1",
-    "mood": 0
+    "mood": 0,
+    "b3d": "t05-scream"
    },
    {
     "slot": "t16-phone",
@@ -441,6 +466,7 @@
     "b": 14.9333,
     "film": null,
     "ring": 1,
+    "b3d": "h-decline",
     "decline": 0.8
    },
    {

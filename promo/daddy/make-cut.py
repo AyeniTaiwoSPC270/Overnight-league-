@@ -27,10 +27,10 @@ def trailer():
     return dict(dur=60, shots=out)
 BEAT = 16 / 30   # 16 frames a beat, 112.5 BPM, so every cut lands exactly on a frame
 def hype():
-    G = lambda n, side: (f'h-goal{n}', 'goal', f'Goal {n}, PS5 recording', {'side': side})
-    P = lambda **k: ('t16-phone', 'phone', None, {'ring': 1, **k})
-    SC = lambda n, m: (f'h-scream{n}', 'scream', f'Reaction {n}', {'mood': m})
-    S = lambda a, x, b: (None, 'score', None, {'home': a, 'res': x, 'away': b})
+    G = lambda n, side: (f'h-goal{n}', 'goal', f'Goal {n}, PS5 recording', {'side': side, 'b3d': 'h-goal2' if n == 2 else 'h-goal1'})
+    P = lambda **k: ('t16-phone', 'phone', None, {'ring': 1, 'b3d': 'h-decline' if k else 'h-ring', **k})
+    SC = lambda n, m: (f'h-scream{n}', 'scream', f'Reaction {n}', {'mood': m, 'b3d': 't05-scream' if n == 1 else 'h-scream2'})
+    S = lambda a, x, b: (None, 'score', None, {'home': a, 'res': x, 'away': b, 'b3d': {'15': 'h-s15', '9\u2013': 'h-s99', '6\u2013': 'h-s106', '2\u2013': 'h-s112'}[x[:2]]})
     hands, arrive = ('t03-hands', 'hands', None, {}), ('t02-arrive', 'arrive', None, {'in': 1.4})
     backs, drop = ('t04-backs', 'backs', None, {}), ('h-controller', 'drop', 'A controller put down in disgust', {})
     spec, ono = ('t06-specstar', 'portrait', None, {'look': 'specstar'}), ('t07-onome', 'portrait', None, {'look': 'onome'})

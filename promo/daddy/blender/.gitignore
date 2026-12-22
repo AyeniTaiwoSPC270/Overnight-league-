@@ -1,0 +1,6 @@
+frames/
+screens/
+look/
+motion/
+__pycache__/
+*.log
