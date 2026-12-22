@@ -208,7 +208,7 @@ Add `-- --dry` to count lines and characters first (every character is billed), 
 
 **Sound.** `npm run audio` (`ELEVENLABS_API_KEY`) generates the sound effects (whoosh, boom, cheer) into `public/audio/`, and a soundtrack per slide colour on a paid ElevenLabs plan. Without those files the recaps play a built-in synthesised soundtrack (`src/lib/recapSound.js`, Web Audio, no files; mute button top right).
 
-The 30 second hype trailer at `public/overnight-league-trailer.mp4` is made by `promo/` (see `promo/README.md`).
+The 30 second hype trailer at `public/overnight-league-trailer.mp4` is made by `promo/` (see `promo/README.md`). The Season 3 trailer and hype video are made by `promo/daddy/` (see `promo/daddy/README.md`).
 
 <a id="cup-rivals-and-banter"></a>
 <img src="docs/images/h-social.png" alt="Cup, rivals and banter" width="100%">

@@ -1,0 +1,456 @@
+{
+ "trailer": {
+  "dur": 60,
+  "shots": [
+   {
+    "slot": "t01-street",
+    "scene": "street",
+    "a": 0,
+    "b": 3.6,
+    "film": "Outside the shop at night"
+   },
+   {
+    "slot": "t02-arrive",
+    "scene": "arrive",
+    "a": 3.6,
+    "b": 7.0,
+    "film": "People walking in"
+   },
+   {
+    "slot": "t03-hands",
+    "scene": "hands",
+    "a": 7.0,
+    "b": 9.3,
+    "film": "Hands on a controller, close"
+   },
+   {
+    "slot": "t04-backs",
+    "scene": "backs",
+    "a": 9.3,
+    "b": 11.9,
+    "film": "From behind the players, TV in front"
+   },
+   {
+    "slot": "t05-scream",
+    "scene": "scream",
+    "a": 11.9,
+    "b": 14.2,
+    "film": "A real goal reaction"
+   },
+   {
+    "slot": "t06-specstar",
+    "scene": "portrait",
+    "a": 14.2,
+    "b": 18.2,
+    "film": "Specstar, silent, looking at the camera",
+    "look": "specstar"
+   },
+   {
+    "slot": "t07-onome",
+    "scene": "portrait",
+    "a": 18.2,
+    "b": 26.0,
+    "film": "Onome, silent, looking at the camera (10 s)",
+    "look": "onome"
+   },
+   {
+    "slot": "t08-smile",
+    "scene": "portrait",
+    "a": 26.0,
+    "b": 29.3,
+    "film": "Specstar starts to smile",
+    "look": "specstar",
+    "smile": 1,
+    "score": "10–6",
+    "at": 1.1
+   },
+   {
+    "slot": "t09-room",
+    "scene": "room",
+    "a": 29.3,
+    "b": 30.9,
+    "film": "Everyone in the room, facing the camera",
+    "line": "Who’s the worst player here?",
+    "at": 0.3
+   },
+   {
+    "slot": "t10-natty",
+    "scene": "portrait",
+    "a": 30.9,
+    "b": 33.0,
+    "film": "Natty answers",
+    "look": "natty",
+    "name": "NATTY",
+    "note": "Scored 9 in one game. Didn’t win."
+   },
+   {
+    "slot": "t11-bolu",
+    "scene": "portrait",
+    "a": 33.0,
+    "b": 35.1,
+    "film": "Bolu answers",
+    "look": "bolu",
+    "name": "BOLU",
+    "note": "35 games. 20 defeats."
+   },
+   {
+    "slot": "t12-zion",
+    "scene": "portrait",
+    "a": 35.1,
+    "b": 37.2,
+    "film": "Zion answers",
+    "look": "zion",
+    "name": "ZION",
+    "note": "Lost 11–2."
+   },
+   {
+    "slot": "t13-tolu",
+    "scene": "portrait",
+    "a": 37.2,
+    "b": 39.3,
+    "film": "Tolu answers",
+    "look": "tolu",
+    "name": "TOLU",
+    "note": "Best defence. No trophy."
+   },
+   {
+    "slot": "t14-mighty",
+    "scene": "portrait",
+    "a": 39.3,
+    "b": 41.4,
+    "film": "Mighty answers",
+    "look": "mighty",
+    "name": "MIGHTY",
+    "note": "Finished 7th of 8."
+   },
+   {
+    "slot": "t15-vincent",
+    "scene": "chair",
+    "a": 41.4,
+    "b": 49.4,
+    "film": "Vincent alone in the chair (10 s)"
+   },
+   {
+    "slot": "t16-phone",
+    "scene": "phone",
+    "a": 49.4,
+    "b": 55.0,
+    "film": "Phone ringing on the table, a hand turns it over",
+    "flip": 3.2
+   },
+   {
+    "slot": "title",
+    "scene": "title",
+    "a": 55.0,
+    "b": 60.0,
+    "film": null
+   }
+  ]
+ },
+ "hype": {
+  "dur": 20,
+  "beat": 0.5333333333333333,
+  "shots": [
+   {
+    "slot": "t16-phone",
+    "scene": "phone",
+    "a": 0.0,
+    "b": 1.0667,
+    "film": null,
+    "ring": 1
+   },
+   {
+    "slot": "h-goal1",
+    "scene": "goal",
+    "a": 1.0667,
+    "b": 1.6,
+    "film": "Goal 1, PS5 recording",
+    "side": 1
+   },
+   {
+    "slot": "h-scream1",
+    "scene": "scream",
+    "a": 1.6,
+    "b": 2.1333,
+    "film": "Reaction 1",
+    "mood": 0
+   },
+   {
+    "slot": "t16-phone",
+    "scene": "phone",
+    "a": 2.1333,
+    "b": 2.6667,
+    "film": null,
+    "ring": 1
+   },
+   {
+    "slot": "t03-hands",
+    "scene": "hands",
+    "a": 2.6667,
+    "b": 3.2,
+    "film": null
+   },
+   {
+    "slot": "h-goal2",
+    "scene": "goal",
+    "a": 3.2,
+    "b": 3.7333,
+    "film": "Goal 2, PS5 recording",
+    "side": -1
+   },
+   {
+    "slot": "t04-backs",
+    "scene": "backs",
+    "a": 3.7333,
+    "b": 4.2667,
+    "film": null
+   },
+   {
+    "slot": "t16-phone",
+    "scene": "phone",
+    "a": 4.2667,
+    "b": 4.8,
+    "film": null,
+    "ring": 1
+   },
+   {
+    "slot": "h-goal3",
+    "scene": "goal",
+    "a": 4.8,
+    "b": 5.3333,
+    "film": "Goal 3, PS5 recording",
+    "side": 1
+   },
+   {
+    "slot": "h-scream2",
+    "scene": "scream",
+    "a": 5.3333,
+    "b": 5.8667,
+    "film": "Reaction 2",
+    "mood": 1
+   },
+   {
+    "slot": null,
+    "scene": "score",
+    "a": 5.8667,
+    "b": 6.4,
+    "film": null,
+    "home": "SPECSTAR",
+    "res": "15–0",
+    "away": "VINCENT"
+   },
+   {
+    "slot": "t16-phone",
+    "scene": "phone",
+    "a": 6.4,
+    "b": 6.9333,
+    "film": null,
+    "ring": 1
+   },
+   {
+    "slot": "t02-arrive",
+    "scene": "arrive",
+    "a": 6.9333,
+    "b": 7.4667,
+    "film": null,
+    "in": 1.4
+   },
+   {
+    "slot": "h-controller",
+    "scene": "drop",
+    "a": 7.4667,
+    "b": 8.0,
+    "film": "A controller put down in disgust"
+   },
+   {
+    "slot": null,
+    "scene": "score",
+    "a": 8.0,
+    "b": 8.5333,
+    "film": null,
+    "home": "ONOME",
+    "res": "9–9",
+    "away": "NATTY"
+   },
+   {
+    "slot": "t16-phone",
+    "scene": "phone",
+    "a": 8.5333,
+    "b": 8.8,
+    "film": null,
+    "ring": 1
+   },
+   {
+    "slot": "h-goal1",
+    "scene": "goal",
+    "a": 8.8,
+    "b": 9.0667,
+    "film": "Goal 1, PS5 recording",
+    "side": 1
+   },
+   {
+    "slot": "h-scream1",
+    "scene": "scream",
+    "a": 9.0667,
+    "b": 9.3333,
+    "film": "Reaction 1",
+    "mood": 0
+   },
+   {
+    "slot": "t06-specstar",
+    "scene": "portrait",
+    "a": 9.3333,
+    "b": 9.6,
+    "film": null,
+    "look": "specstar"
+   },
+   {
+    "slot": "t07-onome",
+    "scene": "portrait",
+    "a": 9.6,
+    "b": 9.8667,
+    "film": null,
+    "look": "onome"
+   },
+   {
+    "slot": null,
+    "scene": "score",
+    "a": 9.8667,
+    "b": 10.1333,
+    "film": null,
+    "home": "ONOME",
+    "res": "6–10",
+    "away": "SPECSTAR"
+   },
+   {
+    "slot": "h-scream2",
+    "scene": "scream",
+    "a": 10.1333,
+    "b": 10.4,
+    "film": "Reaction 2",
+    "mood": 1
+   },
+   {
+    "slot": "h-goal2",
+    "scene": "goal",
+    "a": 10.4,
+    "b": 10.6667,
+    "film": "Goal 2, PS5 recording",
+    "side": -1
+   },
+   {
+    "slot": "t16-phone",
+    "scene": "phone",
+    "a": 10.6667,
+    "b": 10.9333,
+    "film": null,
+    "ring": 1
+   },
+   {
+    "slot": "t03-hands",
+    "scene": "hands",
+    "a": 10.9333,
+    "b": 11.2,
+    "film": null
+   },
+   {
+    "slot": null,
+    "scene": "score",
+    "a": 11.2,
+    "b": 11.4667,
+    "film": null,
+    "home": "ZION",
+    "res": "2–11",
+    "away": "TOLU"
+   },
+   {
+    "slot": "t15-vincent",
+    "scene": "chair",
+    "a": 11.4667,
+    "b": 11.7333,
+    "film": null
+   },
+   {
+    "slot": "h-controller",
+    "scene": "drop",
+    "a": 11.7333,
+    "b": 12.0,
+    "film": "A controller put down in disgust"
+   },
+   {
+    "slot": "h-goal3",
+    "scene": "goal",
+    "a": 12.0,
+    "b": 12.2667,
+    "film": "Goal 3, PS5 recording",
+    "side": 1
+   },
+   {
+    "slot": "h-scream1",
+    "scene": "scream",
+    "a": 12.2667,
+    "b": 12.5333,
+    "film": "Reaction 1",
+    "mood": 0
+   },
+   {
+    "slot": "t04-backs",
+    "scene": "backs",
+    "a": 12.5333,
+    "b": 12.8,
+    "film": null
+   },
+   {
+    "slot": "h-scream2",
+    "scene": "scream",
+    "a": 12.8,
+    "b": 13.0667,
+    "film": "Reaction 2",
+    "mood": 1
+   },
+   {
+    "slot": "h-goal1",
+    "scene": "goal",
+    "a": 13.0667,
+    "b": 13.3333,
+    "film": "Goal 1, PS5 recording",
+    "side": 1
+   },
+   {
+    "slot": null,
+    "scene": "score",
+    "a": 13.3333,
+    "b": 13.6,
+    "film": null,
+    "home": "SPECSTAR",
+    "res": "15–0",
+    "away": "VINCENT"
+   },
+   {
+    "slot": "h-scream1",
+    "scene": "scream",
+    "a": 13.6,
+    "b": 13.8667,
+    "film": "Reaction 1",
+    "mood": 0
+   },
+   {
+    "slot": "t16-phone",
+    "scene": "phone",
+    "a": 13.8667,
+    "b": 14.9333,
+    "film": null,
+    "ring": 1,
+    "decline": 0.8
+   },
+   {
+    "slot": "title",
+    "scene": "title",
+    "a": 14.9333,
+    "b": 20,
+    "film": null,
+    "late": 1
+   }
+  ]
+ }
+}

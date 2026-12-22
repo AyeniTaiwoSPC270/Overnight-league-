@@ -1,0 +1,4 @@
+out/
+footage/*
+!footage/README.md
+__pycache__/
