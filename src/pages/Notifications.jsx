@@ -7,7 +7,7 @@ import { PUSH_KINDS, currentSubscription, needsInstall, pushSupported, showTest,
 // Turn on notifications for this phone or browser. Each device registers itself with the player's PIN.
 export default function Notifications() {
   const { data, actions, error } = useLeague()
-  const { who, setWho, pin, setPin } = useWho()
+  const { me, pin, ready } = useWho(data?.players)
   const [kinds, setKinds] = useState(PUSH_KINDS.map((k) => k[0]))
   const [on, setOn] = useState(null) // null = unknown, true/false once checked
   const [msg, setMsg] = useState(null)
@@ -16,8 +16,6 @@ export default function Notifications() {
   const install = needsInstall()
   useEffect(() => { try { localStorage.getItem('overnight-push-on') === '1' ? setOn(true) : setOn(false) } catch { setOn(false) } }, [])
   if (!data) return <Loading error={error} />
-  const me = data.players.some((p) => p.id === who) ? who : ''
-  const ready = me && pin.length >= 4
 
   const run = async (fn, ok) => { setMsg(null); setBusy(true); try { await fn(); if (ok) setMsg({ ok: true, text: ok }) } catch (e) { setMsg({ ok: false, text: e.message }) } finally { setBusy(false) } }
   const remember = (v) => { setOn(v); try { localStorage.setItem('overnight-push-on', v ? '1' : '0') } catch { /* private mode */ } }
@@ -41,7 +39,7 @@ export default function Notifications() {
         {install && <Notice msg={{ ok: false, text: 'On an iPhone, first tap Share, then "Add to Home Screen", and open Overnight League from your home screen. Notifications only work from there.' }} />}
         {!supported && !install && <Notice msg={{ ok: false, text: 'This browser cannot do notifications. Try Chrome or Safari on a phone, or the latest desktop browser.' }} />}
         <Card title="This device">
-          <WhoPin players={data.players} who={who} setWho={setWho} pin={pin} setPin={setPin} />
+          <WhoPin players={data.players} />
           <fieldset className="mt-4 grid gap-2">
             <legend className="text-[12px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Tell me about</legend>
             {PUSH_KINDS.map(([k, label, hint]) => (

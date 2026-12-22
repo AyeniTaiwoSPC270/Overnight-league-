@@ -95,11 +95,11 @@ Import the repo into Vercel and add these as environment variables in Vercel (ne
 |---|---|
 | **Format** | Everyone plays everyone, home and away, in two cycles. Matches come in **slots**, one game per player per slot |
 | **Points** | Win 3, draw 1, loss 0. Level on points: goal difference, then goals scored, then head-to-head |
-| **Getting a score in** | The player opens **Submit score**, picks the match and sends the result with their own PIN. A new submission for the same match replaces the pending one |
+| **Getting a score in** | The player opens **Submit score** and picks their name; only their own unplayed games are offered, with the next one already chosen. They send the result with their own PIN. A new submission for the same match replaces the pending one |
 | **Approval** | By default nothing counts until the admin approves it. With **auto mode** on (Admin, Approvals) it counts the moment it is sent, and the admin fixes a wrong one in Results |
 | **Deadlines** | The admin sets a deadline per slot. Home and Fixtures count down to it |
 | **No-shows** | The admin records a **3-0 forfeit** against the player who missed it (shown as FF). A freeze or disconnect: don't approve the abandoned score, replay |
-| **PINs** | PINs are bcrypt-hashed and the browser cannot read the hash. 5 wrong tries locks that account for 15 minutes |
+| **PINs** | PINs are bcrypt-hashed and the browser cannot read the hash. 5 wrong tries locks that account for 15 minutes. A player enters it once and it holds on every page until they tap **Switch player** or close the site; it is kept in memory only, never saved on the device |
 | **Predictions** | Predict every match in a slot before the admin starts it. 3 points for the exact score, 1 for the right result. Picks stay hidden from everyone else until the slot starts, enforced in the database |
 | **Title pick** | Back who wins the league. Change it any week while the season is live. Picks are public |
 | **Bets** | 1000 fake coins each, singles and multis (up to 8 picks, smallest stake 10). A multi only pays if every pick wins. Leaderboard only, no real money |
@@ -137,13 +137,13 @@ Only league games count, across every season. Friendlies never do. The numbers l
 
 <p align="center"><img src="docs/images/screens-admin.png" alt="Auto mode, slot deadlines and WhatsApp reminders in Admin" width="100%"></p>
 
-Open **Admin** and unlock with the admin PIN (the nav lock icon locks it again).
+Open **Admin** and unlock with the admin PIN (the nav lock icon locks it again). The tools sit in four sections: **Matchday** (Approvals, Results, Slots, Reminders), **Players** (Players, Predictions, Bets, Friendlies), **Season** (Seasons, Fixtures, Draw, Cup) and **Extras** (Awards night, Year in review, Export, Log).
 
 | Tab | What it does |
 |---|---|
 | **Approvals** | Approve, edit or reject pending scores. The **Auto mode** switch at the top makes scores count the moment they are sent |
 | **Reminders** | Ready-made messages for the WhatsApp group: the slot's fixtures with the deadline, who still has to play (with a forfeit warning after the deadline), and the last slot's results with the top 3. **Open WhatsApp** fills the text in, then you pick the group |
-| **Results** | Type or correct a result, undo one, or record a **3-0 forfeit** with a "didn't show" button |
+| **Results** | Type or correct a result, undo one, or record a **3-0 forfeit** with a "didn't show" button. Undo and forfeit ask you to confirm first |
 | **Predictions** | Every pick by every player, including hidden ones, and who has not predicted yet |
 | **Bets** | Publish the odds that bets are priced at. Publish again after results come in to refresh them. A slot's odds freeze when you start it |
 | **Friendlies** | Correct or delete any friendly |
@@ -319,7 +319,7 @@ One field style (`inputCls`, `scoreInputCls`), one button family (`btnPrimary`, 
 |---|---|
 | `npm run dev` | Start the site (demo mode with no `.env.local`) |
 | `npm run build` | Production build |
-| `npm test` | Unit tests for the maths: fixtures, stats, ratings, Elo, odds, recaps, reminders, highlights, zip, cup, rivalries, export, digest, awards night, challenges, forecasts, records, push |
+| `npm test` | Unit tests for the maths: fixtures, stats, ratings, Elo, odds, recaps, reminders, highlights, zip, cup, rivalries, export, digest, awards night, challenges, forecasts, records, push, and what gets loaded and reloaded |
 | `npm run e2e` | Click-through tests of the real flows in a browser (needs Playwright's Chromium). GitHub Actions runs the unit tests, the build and these on every push |
 | `npm run seed` | Regenerate `supabase/seed.sql` after changing `src/lib/fixtures.js` |
 | `npm run voice` | Record recap voice lines ([Recaps](#recaps-voice-and-sound)) |
@@ -339,6 +339,7 @@ One field style (`inputCls`, `scoreInputCls`), one button family (`btnPrimary`, 
 
 - **Stack.** React 19, Vite, Tailwind v4, react-router (with view transitions), Supabase (Postgres, RPC, Realtime, an Edge Function for push) and Vercel. No chart or UI library: the charts, zip, confetti and share cards are drawn by hand.
 - **Writes go through Postgres functions** that check the PIN (`_check_pin`, `_check_admin`). The browser can only read tables and call those functions. The big screen updates live through Supabase Realtime.
+- **Light on data.** A live change reloads only the parts it can affect (`src/lib/refresh.js`); past seasons are read again only when a result, a season or a name changes. Tables that grow every season are read in pages (`src/lib/paging.js`), because Supabase stops at 1000 rows per request. Each page's code is fetched when it is first opened (`src/lib/lazyPage.js`).
 - **Two interchangeable data layers** in `src/lib/data.js`: the Supabase store and a demo store with the same shape (localStorage, so the site runs before Supabase is set up). Every feature is written for both.
 - **Installable and offline.** `public/sw.js` caches only the site's own files (never data) so it opens offline with a banner, and shows push notifications. It is registered in production only.
 - **Checked on every push.** `npm test`, the build and the click-through tests run in GitHub Actions (`.github/workflows/ci.yml`).
@@ -352,6 +353,7 @@ src/
     data.js     Supabase and demo stores            stats.js   table, ratings, awards
     elo.js      power ranking and player cards      fun.js     recaps, badges, rivalry
     rules.js    "How it works" card text            cards.js   every share card drawing
+    refresh.js, paging.js  what to reload, and reading long tables
     odds.js, bets.js, facts.js, reminders.js, voice.js, recapSound.js, zip.js ...
 api/            read-highlights.js (Vercel function: reads match screenshots)
 .github/        ci.yml (tests, build and browser tests on every push)

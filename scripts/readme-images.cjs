@@ -61,7 +61,7 @@ async function main() {
     // A deadline on the next slot (set through Admin, like a real admin would), so the countdown shows up.
     await p.goto(SITE + '/admin'); await settle(p, 500)
     await p.fill('input[type=password]', '1234'); await p.keyboard.press('Enter'); await settle(p, 700)
-    await p.click('button:has-text("Slots")'); await settle(p, 600)
+    await tool(p, 'Matchday', 'Slots'); await settle(p, 600)
     const d = new Date(Date.now() + 2.4 * 864e5), pad = (n) => String(n).padStart(2, '0')
     const input = p.locator('input[type=datetime-local]').nth(6)
     await input.fill(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`)
@@ -72,6 +72,16 @@ async function main() {
   const unlock = async (p) => {
     await p.goto(SITE + '/admin'); await settle(p, 500)
     await p.fill('input[type=password]', '1234'); await p.keyboard.press('Enter'); await settle(p, 700)
+  }
+  // Admin tools sit in sections: open the section, then the tool.
+  const tool = async (p, section, name) => {
+    await p.locator('[aria-label="Admin sections"]').getByRole('button', { name: section, exact: true }).click()
+    await p.locator(`[aria-label="${section} tools"]`).getByRole('button', { name, exact: true }).click()
+  }
+  const signIn = async (p, id) => {
+    const again = p.locator('button:has-text("Switch player")')
+    if (await again.count()) await again.click()
+    await p.locator('main').getByLabel('I am').selectOption(id); await p.fill('input[type=password]', '1111')
   }
   const shot = async (p, route, name, { wait = 2000, scrollTo = 0, clip } = {}) => {
     if (route) { await p.goto(SITE + route); await settle(p, wait) }
@@ -95,10 +105,10 @@ async function main() {
     await unlock(p)
     await p.click('[role=switch]'); await settle(p, 800)
     await p.screenshot({ path: path.join(RAW, 'p-admin-auto.png') })
-    await p.click('button:has-text("Reminders")'); await settle(p, 1400)
+    await tool(p, 'Matchday', 'Reminders'); await settle(p, 1400)
     await p.evaluate((from) => { document.querySelectorAll('pre').forEach((el) => { el.textContent = el.textContent.split(from).join('https://overnight-league.vercel.app') }) }, SITE)
     await p.screenshot({ path: path.join(RAW, 'p-admin-reminders.png') })
-    await p.click('button:has-text("Slots")'); await settle(p, 1200)
+    await tool(p, 'Matchday', 'Slots'); await settle(p, 1200)
     await p.locator('span:has-text("Slot 6")').first().evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 28)); await settle(p, 900)
     await p.screenshot({ path: path.join(RAW, 'p-admin-slots.png') })
     // slot recap: play through to the Player of the Round and the table
@@ -117,29 +127,27 @@ async function main() {
     const { ctx, p } = await demoCtx({ width: 390, height: 844 }, 2)
     const scrollTo = async (loc, off = 70) => { await loc.first().evaluate((el, o) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - o), off); await settle(p, 900) }
     await unlock(p)
-    await p.click('button:has-text("Cup")'); await settle(p, 500)
+    await tool(p, 'Season', 'Cup'); await settle(p, 500)
     await p.click('button:has-text("Knockout")'); await p.click('button:has-text("Start cup")'); await settle(p, 900)
     await p.screenshot({ path: path.join(RAW, 'p-admin-cup.png') })
-    await p.click('button:has-text("Awards night")'); await settle(p, 800)
+    await tool(p, 'Extras', 'Awards night'); await settle(p, 800)
     await p.screenshot({ path: path.join(RAW, 'p-admin-awards.png') })
-    await p.click('button:has-text("Export")'); await settle(p, 800)
+    await tool(p, 'Extras', 'Export'); await settle(p, 800)
     await p.screenshot({ path: path.join(RAW, 'p-admin-export.png') })
     await shot(p, '/events', 'p-events.png', { wait: 2200 })
     await shot(p, '/rivalries', 'p-rivals.png', { wait: 2200 })
     // a challenge, so the board is not empty
     await p.goto(SITE + '/challenges'); await settle(p, 1200)
-    const who = p.locator('main select').first(), opts = await who.locator('option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean))
-    await who.selectOption(opts[0]); await p.fill('input[type=password]', '1111')
-    await p.locator('main select').nth(1).selectOption(opts[1])
+    await signIn(p, 'p1')
+    await p.locator('main form select').first().selectOption('p2')
     await p.fill('input[maxlength="140"]', 'Loser buys the data.'); await p.click('button:has-text("Send challenge")'); await settle(p, 900)
-    await p.fill('input[type=password]', '1111')
-    await p.locator('main select').nth(1).selectOption(''); await p.fill('input[maxlength="140"]', 'Anyone brave enough? Tonight.')
+    await p.locator('main form select').first().selectOption(''); await p.fill('input[maxlength="140"]', 'Anyone brave enough? Tonight.')
     await p.click('button:has-text("Post to the board")'); await settle(p, 1200)
     await p.screenshot({ path: path.join(RAW, 'p-challenges.png') })
     // banter on a match
     await p.goto(SITE + '/match/m3'); await settle(p, 1600)
-    for (const [i, line] of [[1, 'Easy win, zero chance.'], [2, 'Say that again after the replay.']]) {
-      await p.fill('textarea', line); await p.locator('main select').last().selectOption({ index: i }); await p.fill('input[type=password]', '1111')
+    for (const [id, line] of [['p1', 'Easy win, zero chance.'], ['p2', 'Say that again after the replay.']]) {
+      await p.fill('textarea', line); await signIn(p, id)
       await p.click('button:has-text("Post")'); await settle(p, 900)
     }
     await scrollTo(p.locator('h2:text-is("Banter")'), 40)

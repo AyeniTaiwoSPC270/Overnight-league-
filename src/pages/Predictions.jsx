@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
-import { Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls, Notice, scoreInputCls } from '../components/ui.jsx'
+import { Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, inputCls, Notice, scoreInputCls } from '../components/ui.jsx'
+import { SignIn, useWho } from '../components/WhoPin.jsx'
 import { celebrate } from '../lib/celebrate.js'
 
 function Board() {
@@ -23,60 +24,48 @@ function Board() {
   )
 }
 
-// A player proves who they are once; their PIN stays in memory for this page only.
+// The scores of every open slot. Your own picks are hidden from everyone, so they are fetched with your PIN once you are signed in.
 function Entry() {
   const { data, nameOf, actions } = useLeague()
-  const [playerId, setPlayerId] = useState('')
-  const [pin, setPin] = useState('')
-  const [mine, setMine] = useState(null) // { matchId: {hg, ag} } once unlocked
+  const { me: playerId, pin, signedIn } = useWho(data.players)
+  const [mine, setMine] = useState(null) // { matchId: {hg, ag} } once loaded
   const [draft, setDraft] = useState({})
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  const unlock = async (e) => {
-    e.preventDefault(); setBusy(true); setMsg(null)
-    try {
-      const rows = await actions.myPredictions(playerId, pin)
+  useEffect(() => {
+    setMine(null); setDraft({}); setMsg(null)
+    if (!signedIn) return undefined
+    let on = true
+    actions.myPredictions(playerId, pin).then((rows) => {
+      if (!on) return
       const map = Object.fromEntries(rows.map((r) => [r.matchId, { hg: String(r.hg), ag: String(r.ag) }]))
       setMine(map); setDraft(map)
-    } catch (x) { setMsg({ ok: false, text: x.message }) } finally { setBusy(false) }
-  }
+    }).catch((x) => { if (on) setMsg({ ok: false, text: x.message }) })
+    return () => { on = false }
+  }, [signedIn, playerId]) // eslint-disable-line react-hooks/exhaustive-deps
   const lockedSlot = (slot) => Boolean(data.slots.find((s) => s.slot === slot)?.startedAt)
   const slots = [...new Set(data.matches.filter((m) => m.status !== 'final' && !lockedSlot(m.slot)).map((m) => m.slot))]
 
   const saveSlot = async (slot) => {
     setBusy(true); setMsg(null)
+    const isNew = (m) => { const d = draft[m.id], was = mine[m.id]; return d && d.hg && d.ag && !(was && was.hg === d.hg && was.ag === d.ag) }
+    const todo = data.matches.filter((m) => m.slot === slot && isNew(m))
+    let saved = 0
+    const picks = () => `${saved} prediction${saved > 1 ? 's' : ''} saved`
     try {
-      let saved = 0
-      for (const m of data.matches.filter((x) => x.slot === slot)) {
-        const d = draft[m.id]
-        if (!d || d.hg === '' || d.ag === '' || d.hg === undefined || d.ag === undefined) continue
-        if (mine[m.id] && mine[m.id].hg === d.hg && mine[m.id].ag === d.ag) continue
-        await actions.submitPrediction({ matchId: m.id, playerId, pin, hg: Number(d.hg), ag: Number(d.ag) })
-        setMine((cur) => ({ ...cur, [m.id]: d })); saved++
-      }
+      await actions.submitPredictions(todo.map((m) => ({ matchId: m.id, playerId, pin, hg: Number(draft[m.id].hg), ag: Number(draft[m.id].ag) })),
+        (x) => { saved++; setMine((cur) => ({ ...cur, [x.matchId]: draft[x.matchId] })) })
       if (saved) celebrate({ pieces: 45 })
-      setMsg({ ok: true, text: saved ? `Slot ${slot}: ${saved} prediction${saved > 1 ? 's' : ''} saved.` : `Slot ${slot}: nothing new to save.` })
-    } catch (x) { setMsg({ ok: false, text: x.message }) } finally { setBusy(false) }
+      setMsg({ ok: true, text: saved ? `Slot ${slot}: ${picks()}.` : `Slot ${slot}: nothing new to save.` })
+    } catch (x) { setMsg({ ok: false, text: saved ? `${picks()}, then: ${x.message}` : x.message }) } finally { setBusy(false) }
   }
   const set = (id, k, v) => setDraft((d) => ({ ...d, [id]: { hg: '', ag: '', ...d[id], [k]: v.replace(/\D/g, '').slice(0, 2) } }))
 
-  if (!mine) {
-    return (
-      <Card title="Make your predictions">
-        <form onSubmit={unlock} className="grid gap-3 sm:grid-cols-3 items-end max-w-2xl">
-          <Field label="I am"><select className={inputCls} value={playerId} onChange={(e) => setPlayerId(e.target.value)}><option value="">Pick your name</option>{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-          <Field label="PIN"><input className={inputCls} type="password" inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} /></Field>
-          <button className={btnPrimary} aria-busy={busy} disabled={!playerId || pin.length < 4 || busy}>Unlock</button>
-        </form>
-        <Notice msg={msg} className="mt-3" />
-        <p className="text-ink-muted text-[13px] mt-3">Predict the score of every match in a slot before it starts. 3 points for the exact score, 1 for the right result. Picks stay hidden until the slot starts.</p>
-      </Card>
-    )
-  }
+  if (!signedIn) return null
+  if (!mine) return msg ? <Notice msg={msg} /> : <Card title="Your predictions"><p className="text-ink-muted">Loading your picks…</p></Card>
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><p>Predicting as <span className="font-semibold">{nameOf(playerId)}</span></p><button className={btnSecondary} onClick={() => { setMine(null); setPin(''); setMsg(null) }}>Switch player</button></div>
       <Notice msg={msg} />
       {slots.length === 0 && <Card><Empty>No open slots. Predictions lock when the admin starts a slot.</Empty></Card>}
       {slots.map((slot) => (
@@ -143,12 +132,13 @@ function Revealed() {
 // changeable while the season is live, so the crowd's view moves week to week.
 function TitlePick() {
   const { data, table, nameOf, actions } = useLeague()
-  const [playerId, setPlayerId] = useState('')
-  const [pin, setPin] = useState('')
-  const [pickId, setPickId] = useState('')
+  const { me: playerId, pin, signedIn } = useWho(data.players)
+  const [choice, setChoice] = useState('')
+  useEffect(() => { setChoice('') }, [playerId]) // the next player starts from their own pick
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
   const picks = data.titlePicks || []
+  const pickId = choice || (signedIn && picks.find((x) => x.playerId === playerId)?.pickId) || '' // starts on the pick you already made
   const live = data.season.status === 'live'
   const counts = data.players.map((p) => ({ ...p, n: picks.filter((x) => x.pickId === p.id).length })).sort((a, b) => b.n - a.n)
   const top = Math.max(1, ...counts.map((c) => c.n))
@@ -170,11 +160,9 @@ function TitlePick() {
           </div>))}
       </div>
       {live ? (
-        <form onSubmit={save} className="grid gap-3 sm:grid-cols-4 items-end">
-          <Field label="You"><select className={inputCls} value={playerId} onChange={(e) => setPlayerId(e.target.value)} required><option value="">Choose</option>{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-          <Field label="PIN"><input className={inputCls} type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} required /></Field>
-          <Field label="Champion"><select className={inputCls} value={pickId} onChange={(e) => setPickId(e.target.value)} required><option value="">Choose</option>{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-          <button className={btnPrimary} aria-busy={busy} disabled={busy || !playerId || !pin || !pickId}>Save pick</button>
+        !signedIn ? <p className="text-ink-muted">Enter your PIN at the top of the page to make your pick.</p> : <form onSubmit={save} className="grid gap-3 sm:grid-cols-2 items-end max-w-md">
+          <Field label="Champion"><select className={inputCls} value={pickId} onChange={(e) => setChoice(e.target.value)} required><option value="">Choose</option>{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+          <button className={btnPrimary} aria-busy={busy} disabled={busy || !pickId}>Save pick</button>
         </form>
       ) : <p className="text-ink-muted">The season is finished, so picks are closed.</p>}
       <Notice msg={msg} className="mt-3" />
@@ -190,8 +178,11 @@ export default function Predictions() {
     <>
       <PageTitle title="Predictions" sub="Locks when the slot starts" />
       <div className="space-y-4">
-        <TitlePick />
+        <SignIn players={data.players} title="Make your predictions" button="Unlock">
+          <p className="text-ink-muted text-[13px] mt-3">Predict the score of every match in a slot before it starts. 3 points for the exact score, 1 for the right result. Picks stay hidden until the slot starts.</p>
+        </SignIn>
         <Entry />
+        <TitlePick />
         <Board />
         <Revealed />
       </div>

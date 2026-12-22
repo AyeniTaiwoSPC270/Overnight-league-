@@ -8,17 +8,15 @@ import WhoPin, { useWho } from '../components/WhoPin.jsx'
 
 export default function Challenges() {
   const { data, nameOf, adminPin, actions, error } = useLeague()
-  const { who, setWho, pin, setPin } = useWho()
+  const { me, pin, ready } = useWho(data?.players)
   const [to, setTo] = useState('')
   const [text, setText] = useState('')
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState('')
   const [scores, setScores] = useState({}) // challenge id -> { mine, theirs }
   if (!data || !nameOf) return <Loading error={error} />
-  const me = data.players.some((p) => p.id === who) ? who : ''
   const s = sortChallenges(data.challenges || [], me)
   const run = async (key, fn, ok) => { setMsg(null); setBusy(key); try { await fn(); if (ok) setMsg({ ok: true, text: ok }) } catch (e) { setMsg({ ok: false, text: e.message }) } finally { setBusy('') } }
-  const ready = me && pin.length >= 4
   const base = { playerId: me, pin }
 
   const Row = ({ c, children }) => (
@@ -43,8 +41,8 @@ export default function Challenges() {
       <PageTitle title="Challenges" sub="Dare someone, or open it to everyone" />
       <div className="space-y-4">
         <Card title="Who are you?">
-          <WhoPin players={data.players} who={me} setWho={setWho} pin={pin} setPin={setPin} />
-          <p className="text-[12px] text-ink-muted mt-2">Pick your name and enter your PIN once; everything on this page uses it. The PIN is never saved.</p>
+          <WhoPin players={data.players} />
+          <p className="text-[12px] text-ink-muted mt-2">Pick your name and enter your PIN once; every page uses it until you switch player or close the site. The PIN is never saved.</p>
           <Notice msg={msg} className="mt-3" />
         </Card>
 

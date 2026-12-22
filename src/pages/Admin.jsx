@@ -14,7 +14,13 @@ import CupView from '../components/CupView.jsx'
 import GameStatsView from '../components/GameStatsView.jsx'
 import { AdminGate, Badge, Card, Empty, Field, Loading, Notice, PageTitle, Switch, btnDanger, btnPrimary, btnSecondary, inputCls } from '../components/ui.jsx'
 
-const TABS = ['Approvals', 'Reminders', 'Results', 'Cup', 'Predictions', 'Bets', 'Friendlies', 'Players', 'Slots', 'Fixtures', 'Seasons', 'Draw', 'Awards night', 'Year in review', 'Export', 'Log']
+// The tools by when they are needed: on the night, about players, setting a season up, and the now-and-then ones.
+const SECTIONS = {
+  Matchday: ['Approvals', 'Results', 'Slots', 'Reminders'],
+  Players: ['Players', 'Predictions', 'Bets', 'Friendlies'],
+  Season: ['Seasons', 'Fixtures', 'Draw', 'Cup'],
+  Extras: ['Awards night', 'Year in review', 'Export', 'Log'],
+}
 
 // Runs an admin action and shows its error (wrong PIN, lockout...) instead of failing silently.
 function useRun() {
@@ -115,12 +121,13 @@ function Results() {
   const [matchId, setMatchId] = useState('')
   const [hg, setHg] = useState('')
   const [ag, setAg] = useState('')
+  const [ask, setAsk] = useState('') // waiting for a yes: '', 'home' or 'away' (who forfeits), or 'undo'
   const m = data.matches.find((x) => x.id === matchId)
   return (
     <Card title="Enter or correct a result">
       <div className="space-y-4 max-w-md">
         <Field label="Match">
-          <select className={inputCls} value={matchId} onChange={(e) => { const x = data.matches.find((y) => y.id === e.target.value); setMatchId(e.target.value); setHg(x?.hg ?? ''); setAg(x?.ag ?? '') }}>
+          <select className={inputCls} value={matchId} onChange={(e) => { const x = data.matches.find((y) => y.id === e.target.value); setAsk(''); setMatchId(e.target.value); setHg(x?.hg ?? ''); setAg(x?.ag ?? '') }}>
             <option value="">Pick a match</option>
             {data.matches.map((x) => <option key={x.id} value={x.id}>#{x.no} · Slot {x.slot} · {nameOf(x.home)} v {nameOf(x.away)}{x.status === 'final' ? ` (${x.hg}-${x.ag})` : ''}</option>)}
           </select>
@@ -133,20 +140,31 @@ function Results() {
         {m && (
           <div className="border border-line rounded-[6px] p-3">
             <p className="display text-[15px] mb-2">No-show? 3–0 forfeit {m.forfeit && <Badge kind="pending">Forfeit</Badge>}</p>
-            <div className="flex flex-wrap gap-2">
-              {['home', 'away'].map((side) => (
-                <button key={side} className={btnSecondary} aria-busy={busy} disabled={busy} onClick={() => run(async () => { await actions.forfeit(m.id, side, adminPin); setHg(side === 'home' ? 0 : 3); setAg(side === 'home' ? 3 : 0) })}>
-                  {nameOf(m[side])} didn't show
-                </button>
-              ))}
-            </div>
+            {ask === 'home' || ask === 'away' ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="basis-full">{nameOf(m[ask])} loses 0–3 to {nameOf(m[ask === 'home' ? 'away' : 'home'])}{m.status === 'final' ? `, replacing the ${m.hg}–${m.ag} result` : ''}?</span>
+                <button className={btnDanger} aria-busy={busy} disabled={busy} onClick={() => run(async () => { await actions.forfeit(m.id, ask, adminPin); setHg(ask === 'home' ? 0 : 3); setAg(ask === 'home' ? 3 : 0); setAsk('') })}>Yes, forfeit</button>
+                <button className={btnSecondary} onClick={() => setAsk('')}>Cancel</button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {['home', 'away'].map((side) => <button key={side} className={btnSecondary} disabled={busy} onClick={() => setAsk(side)}>{nameOf(m[side])} didn't show</button>)}
+              </div>
+            )}
           </div>
         )}
         <Err err={err} />
         <div className="flex gap-2">
           <button className={btnPrimary} aria-busy={busy} disabled={!m || hg === '' || ag === '' || busy} onClick={() => run(() => actions.setResult(m.id, adminPin, { hg: +hg, ag: +ag, homeClub: m.homeClub, awayClub: m.awayClub }))}>Save result</button>
-          {m?.status === 'final' && <button className={btnSecondary} aria-busy={busy} disabled={busy} onClick={() => run(() => actions.clearResult(m.id, adminPin))}>Undo result</button>}
+          {m?.status === 'final' && ask !== 'undo' && <button className={btnSecondary} disabled={busy} onClick={() => setAsk('undo')}>Undo result</button>}
         </div>
+        {m?.status === 'final' && ask === 'undo' && (
+          <div className="border border-line rounded-[6px] p-3 flex flex-wrap items-center gap-2">
+            <span className="basis-full">Remove the {m.hg}–{m.ag} result? The match goes back to unplayed, and its prediction points and settled bets are undone.</span>
+            <button className={btnDanger} aria-busy={busy} disabled={busy} onClick={() => run(async () => { await actions.clearResult(m.id, adminPin); setHg(''); setAg(''); setAsk('') })}>Yes, undo it</button>
+            <button className={btnSecondary} onClick={() => setAsk('')}>Cancel</button>
+          </div>
+        )}
       </div>
     </Card>
   )
@@ -881,13 +899,17 @@ function YearInReview() {
 export default function Admin() {
   const { data, error } = useLeague()
   const [tab, setTab] = useState('Approvals')
+  const section = Object.keys(SECTIONS).find((s) => SECTIONS[s].includes(tab))
   if (!data) return <Loading error={error} />
   return (
     <>
       <PageTitle title="Admin" sub={`${data.submissions.length} pending`} />
       <AdminGate>
-        <div className="flex gap-1 mb-4 overflow-x-auto">
-          {TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`display px-4 h-11 rounded-[2px] tracking-[0.08em] ${tab === t ? 'bg-brand text-ink' : 'bg-raised text-ink-muted'}`}>{t}</button>)}
+        <div role="group" aria-label="Admin sections" className="grid grid-cols-4 gap-1 mb-2 sm:max-w-xl">
+          {Object.entries(SECTIONS).map(([name, tabs]) => <button key={name} aria-pressed={section === name} onClick={() => setTab(tabs[0])} className={`display h-11 rounded-[2px] tracking-[0.06em] ${section === name ? 'bg-brand text-ink' : 'bg-raised text-ink-muted'}`}>{name}</button>)}
+        </div>
+        <div role="group" aria-label={`${section} tools`} className="flex flex-wrap gap-1 mb-4">
+          {SECTIONS[section].map((t) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)} className={`display px-3 h-11 rounded-[2px] border tracking-[0.06em] ${tab === t ? 'border-lime text-lime' : 'border-line text-ink-muted'}`}>{t}</button>)}
         </div>
         {tab === 'Approvals' && <Approvals />}
         {tab === 'Reminders' && <Reminders />}
