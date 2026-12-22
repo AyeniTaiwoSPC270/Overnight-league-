@@ -89,8 +89,10 @@ async function main() {
     await p.screenshot({ path: path.join(RAW, name), clip })
   }
 
+  // Each section has its own browser context (its own demo data), so they run side by side.
+  const jobs = []
   // phone
-  {
+  jobs.push((async () => {
     const { ctx, p } = await demoCtx({ width: 390, height: 844 }, 2)
     await shot(p, '/', 'p-home.png')
     await shot(p, '/table', 'p-table.png')
@@ -120,10 +122,10 @@ async function main() {
     for (let i = 0; i < 2; i++) { await p.mouse.click(350, 420); await settle(p, 2300) }
     await p.screenshot({ path: path.join(RAW, 'p-recap-table.png') })
     await ctx.close()
-  }
+  })())
 
   // phone: the newer pages (cup, rivalries, challenges, banter, notifications, charts, admin extras)
-  {
+  jobs.push((async () => {
     const { ctx, p } = await demoCtx({ width: 390, height: 844 }, 2)
     const scrollTo = async (loc, off = 70) => { await loc.first().evaluate((el, o) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - o), off); await settle(p, 900) }
     await unlock(p)
@@ -157,10 +159,10 @@ async function main() {
     await scrollTo(p.locator('h2:text-is("Rating over time")'), 60)
     await p.screenshot({ path: path.join(RAW, 'p-charts.png') })
     await ctx.close()
-  }
+  })())
 
   // phone: forecasts, records, season story, light theme, poster
-  {
+  jobs.push((async () => {
     const { ctx, p } = await demoCtx({ width: 390, height: 844 }, 2)
     const scrollTo = async (loc, off = 70) => { await loc.first().evaluate((el, o) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - o), off); await settle(p, 900) }
     await p.goto(SITE + '/title-race'); await settle(p, 2600)
@@ -168,8 +170,11 @@ async function main() {
     await shot(p, '/hall-of-fame', 'p-records.png', { wait: 2600 })
     await p.goto(SITE + '/h2h?a=p4&b=p6'); await settle(p, 2600)
     await scrollTo(p.locator('h2:text-is("Who is favoured?")'), 60); await p.screenshot({ path: path.join(RAW, 'p-favoured.png') })
+    // a player's year: the admin releases it first
+    await unlock(p); await tool(p, 'Extras', 'Year in review'); await settle(p, 800)
+    await p.click('button:has-text("Release 20")'); await settle(p, 800)
     await p.goto(SITE + '/players/p4'); await settle(p, 2200)
-    await p.click("button:has-text('season story')"); await settle(p, 1800)
+    await p.click("button:has-text(\"'s 20\")"); await settle(p, 1800)
     await p.mouse.click(300, 420); await settle(p, 2600)
     await p.screenshot({ path: path.join(RAW, 'p-story.png') })
     await p.keyboard.press('Escape'); await settle(p, 500)
@@ -180,19 +185,19 @@ async function main() {
     await p.evaluate(() => { document.documentElement.dataset.theme = 'light' }); await settle(p, 600)
     await p.screenshot({ path: path.join(RAW, 'p-light.png') })
     await ctx.close()
-  }
+  })())
   // desktop
-  {
+  jobs.push((async () => {
     const { ctx, p } = await demoCtx({ width: 1280, height: 800 }, 1.5)
     await shot(p, '/', 'd-home.png', { wait: 2600 })
     await shot(p, '/all-time', 'd-alltime.png', { wait: 2400 })
     await shot(p, '/players/p4', 'd-player.png', { wait: 2600 })
     await shot(p, '/fixtures', 'd-fixtures.png', { wait: 2200 })
     await ctx.close()
-  }
+  })())
 
   // ------------------------------------------------------------------ 2. share cards, as the site draws them
-  {
+  jobs.push((async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
     const p = await ctx.newPage()
     await p.goto(SITE + '/'); await p.evaluate(() => localStorage.clear()); await p.reload(); await settle(p, 600)
@@ -213,7 +218,8 @@ async function main() {
     await card('card=rules&rule=elo', 'c-rules-elo.png')
     await card('card=rules&rule=awards', 'c-rules-awards.png')
     await ctx.close()
-  }
+  })())
+  await Promise.all(jobs)
 
   // ------------------------------------------------------------------ 3. layouts in the site's look
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 600 }, deviceScaleFactor: 1 })
@@ -321,7 +327,7 @@ async function main() {
 
   await make('screens-forecast.png', 1280, 760, `
     <div class="stage" style="width:1280px;height:760px;padding-top:46px">
-      ${phones([['p-odds.png', 'Title odds', 'The rest of the season, played 10,000 times'], ['p-favoured.png', 'Who is favoured', 'Chances and a likely score for any two'], ['p-records.png', 'All-time records', 'Streaks and big games, on Hall of fame'], ['p-story.png', 'Season story', 'Your own season, tap through']], 250, 36)}
+      ${phones([['p-odds.png', 'Title odds', 'The rest of the season, played 10,000 times'], ['p-favoured.png', 'Who is favoured', 'Chances and a likely score for any two'], ['p-records.png', 'All-time records', 'Streaks and big games, on Hall of fame'], ['p-story.png', 'Your year', 'Your own year in review, tap through']], 250, 36)}
     </div>`)
   await make('screens-more.png', 1280, 760, `
     <div class="stage" style="width:1280px;height:760px;padding-top:46px">
