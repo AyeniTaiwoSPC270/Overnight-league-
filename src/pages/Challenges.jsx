@@ -6,6 +6,30 @@ import { canAct, sides, sortChallenges } from '../lib/challenges.js'
 import { Badge, Card, Empty, Field, Loading, Notice, PageTitle, btnPrimary, btnSecondary, inputCls, scoreInputCls } from '../components/ui.jsx'
 import WhoPin, { useWho } from '../components/WhoPin.jsx'
 
+// Row and Section live outside the page on purpose: defined inside it they would be new components on every keystroke,
+// and the score boxes would lose the cursor after one digit.
+function Row({ c, nameOf, onDelete, children }) {
+  return (
+    <li className="py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="font-semibold">{nameOf(c.from)} <span className="text-ink-muted font-normal">challenges</span> {c.to ? nameOf(c.to) : 'anyone'}</p>
+        {c.message && <p className="italic text-ink-muted">“{c.message}”</p>}
+        <p className="text-[12px] text-ink-muted">{ago(c.createdAt)}</p>
+      </div>
+      <div className="flex flex-wrap gap-2 items-center">{children}</div>
+      {onDelete && <button className="label text-live" onClick={() => onDelete(c)}>Delete</button>}
+    </li>
+  )
+}
+
+function Section({ title, items, empty, render, row }) {
+  return (
+    <Card title={title} right={items.length ? `${items.length}` : ''}>
+      {items.length ? <ul className="divide-y divide-line">{items.map((c) => <Row key={c.id} c={c} {...row}>{render(c)}</Row>)}</ul> : <p className="text-ink-muted">{empty}</p>}
+    </Card>
+  )
+}
+
 export default function Challenges() {
   const { data, nameOf, adminPin, actions, error } = useLeague()
   const { me, pin, ready } = useWho(data?.players)
@@ -19,22 +43,7 @@ export default function Challenges() {
   const run = async (key, fn, ok) => { setMsg(null); setBusy(key); try { await fn(); if (ok) setMsg({ ok: true, text: ok }) } catch (e) { setMsg({ ok: false, text: e.message }) } finally { setBusy('') } }
   const base = { playerId: me, pin }
 
-  const Row = ({ c, children }) => (
-    <li className="py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div className="min-w-0 flex-1 basis-56">
-        <p className="font-semibold">{nameOf(c.from)} <span className="text-ink-muted font-normal">challenges</span> {c.to ? nameOf(c.to) : 'anyone'}</p>
-        {c.message && <p className="italic text-ink-muted">“{c.message}”</p>}
-        <p className="text-[12px] text-ink-muted">{ago(c.createdAt)}</p>
-      </div>
-      <div className="flex flex-wrap gap-2 items-center">{children}</div>
-      {adminPin && <button className="label text-live" onClick={() => run(`d${c.id}`, () => actions.adminDeleteChallenge(c.id, adminPin))}>Delete</button>}
-    </li>
-  )
-  const Section = ({ title, items, empty, render }) => (
-    <Card title={title} right={items.length ? `${items.length}` : ''}>
-      {items.length ? <ul className="divide-y divide-line">{items.map((c) => <Row key={c.id} c={c}>{render(c)}</Row>)}</ul> : <p className="text-ink-muted">{empty}</p>}
-    </Card>
-  )
+  const row = { nameOf, onDelete: adminPin ? (c) => run(`d${c.id}`, () => actions.adminDeleteChallenge(c.id, adminPin)) : null }
 
   return (
     <>
@@ -61,14 +70,14 @@ export default function Challenges() {
         </Card>
 
         {me && s.forMe.length > 0 && (
-          <Section title="Waiting for your answer" items={s.forMe} empty="" render={(c) => (
+          <Section row={row} title="Waiting for your answer" items={s.forMe} empty="" render={(c) => (
             <>
               <button className={btnPrimary} aria-busy={busy === `a${c.id}`} disabled={!ready || !!busy} onClick={() => run(`a${c.id}`, () => actions.challengeRespond({ ...base, id: c.id, accept: true }), 'Accepted. Now go and play it.')}>Accept</button>
               <button className={btnSecondary} aria-busy={busy === `n${c.id}`} disabled={!ready || !!busy} onClick={() => run(`n${c.id}`, () => actions.challengeRespond({ ...base, id: c.id, accept: false }), 'Declined.')}>Decline</button>
             </>)} />
         )}
 
-        <Section title="Open board" items={s.board} empty="Nobody is looking for a game right now. Post one above." render={(c) => {
+        <Section row={row} title="Open board" items={s.board} empty="Nobody is looking for a game right now. Post one above." render={(c) => {
           const a = canAct(c, me)
           return (
             <>
@@ -79,14 +88,14 @@ export default function Challenges() {
         }} />
 
         {s.waiting.length > 0 && (
-          <Section title="Waiting for an answer" items={s.waiting} empty="" render={(c) => (
+          <Section row={row} title="Waiting for an answer" items={s.waiting} empty="" render={(c) => (
             <>
               <Badge kind="pending">Waiting for {nameOf(c.to)}</Badge>
               {canAct(c, me).cancel && <button className={btnSecondary} disabled={!ready || !!busy} onClick={() => run(`c${c.id}`, () => actions.challengeCancel({ ...base, id: c.id }), 'Cancelled.')}>Cancel</button>}
             </>)} />
         )}
 
-        <Section title="Accepted: play it, then log the score" items={s.accepted} empty="No accepted challenges right now." render={(c) => {
+        <Section row={row} title="Accepted: play it, then log the score" items={s.accepted} empty="No accepted challenges right now." render={(c) => {
           const [x, y] = sides(c)
           const a = canAct(c, me)
           const sc = scores[c.id] || { mine: '', theirs: '' }

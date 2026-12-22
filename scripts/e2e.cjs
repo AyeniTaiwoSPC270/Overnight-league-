@@ -175,10 +175,13 @@ flow('challenges: dare, accept, play and it lands in friendlies', async (b) => {
   assert.match(await p.locator('main').innerText(), /waiting for/i)
   await p.click('button:has-text("Switch player")'); await signIn(p, 'p2'); await p.waitForTimeout(300)
   await p.click('button:has-text("Accept")'); await p.waitForTimeout(500)
-  await p.locator('input[aria-label="Your goals"]').fill('3'); await p.locator('input[aria-label="Their goals"]').fill('1')
+  // Typed key by key, like a person: the box must keep the cursor for a two-digit score.
+  await p.click('input[aria-label="Your goals"]'); await p.keyboard.type('12', { delay: 60 })
+  assert.equal(await p.inputValue('input[aria-label="Your goals"]'), '12')
+  await p.click('input[aria-label="Their goals"]'); await p.keyboard.type('10', { delay: 60 })
   await p.click('button:has-text("Log result")'); await p.waitForTimeout(600)
   await p.goto(SITE + '/friendlies'); await p.waitForTimeout(900)
-  assert.match(await p.locator('main').innerText(), /3\s*[–-]\s*1/)
+  assert.match(await p.locator('main').innerText(), /12\s*[–-]\s*10/)
   await ctx.close()
 })
 
