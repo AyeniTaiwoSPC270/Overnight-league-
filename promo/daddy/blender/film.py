@@ -398,8 +398,8 @@ if __name__ == '__main__':
         for a in args:
             n, t = a.split('='); clear(); t0 = time.time(); mv = SHOTS[n][0](); t1 = time.time(); setup(*[int(x) for x in os.environ.get('SIZE', '324,576,20').split(',')]); mv(float(t)); [p.flush() for p in ALL]; S.render.filepath = str(out / f'{n}-{t}.jpg'); bpy.ops.render.render(write_still=True); print(f'LOOK {n} build {t1 - t0:.1f}s render {time.time() - t1:.1f}s', flush=True)
     else:
-        for n in args:
-            f, secs, fps = SHOTS[n]; out = HERE / 'frames' / n; out.mkdir(parents=True, exist_ok=True); N = math.ceil(secs * fps) + 1; todo = [i for i in range(N) if not (out / f'{i + 1:05d}.jpg').exists()]
+        for a in args:  # shot, or shot:20 for its first 20 frames only
+            n, _, cap = a.partition(':'); f, secs, fps = SHOTS[n]; out = HERE / 'frames' / n; out.mkdir(parents=True, exist_ok=True); N = math.ceil(secs * fps) + 1; todo = [i for i in range(min(N, int(cap or N))) if not (out / f'{i + 1:05d}.jpg').exists()]
             if not todo: continue
             clear(); mv = f(); setup(W, H, int(os.environ.get('SAMPLES', 8))); t0 = time.time()
             for i in todo: mv(i / fps); [p.flush() for p in ALL]; S.render.filepath = str(out / 'tmp.jpg'); bpy.ops.render.render(write_still=True); os.replace(out / 'tmp.jpg', out / f'{i + 1:05d}.jpg')
