@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Component, Suspense, useEffect, useState } from 'react'
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom'
 import { Lock, House, ListOrdered, CalendarDays, Target, LayoutGrid, Users, Swords, BarChart3, Handshake, Trophy, Coins, Flag, Archive, Infinity as AllTimeIcon, Medal, Flame, Zap, Bell, Sun, Moon, Crown, Share2, Shield, X, CheckCircle2, AlertTriangle, Inbox } from 'lucide-react'
 import { useLeague } from '../lib/League.jsx'
@@ -32,6 +32,16 @@ function useOnline() {
 }
 
 import LiveDraw from './LiveDraw.jsx'
+
+/** Shown in place of a page whose code could not be fetched (or that broke), instead of a blank screen. The menus keep working. */
+class PageError extends Component {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <Empty icon="error" title="Could not open this page" action={<button type="button" className={btnPrimary} onClick={() => window.location.reload()}>Try again</button>}>Check your connection, then try again.</Empty>
+  }
+}
 
 export function Layout() {
   const { isDemo, adminPin, lockAdmin, liveDraw } = useLeague()
@@ -84,7 +94,7 @@ export function Layout() {
         </nav>
       </header>
       <main id="main" tabIndex={-1} key={pathname.split('/')[1]} className="mo-page outline-none flex-1 mx-auto w-full max-w-[1280px] px-4 py-6">
-        <Outlet />
+        <PageError><Suspense fallback={<Loading />}><Outlet /></Suspense></PageError>
       </main>
       <footer className="border-t border-line text-ink-muted text-[13px] pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:pb-4 px-4 text-center">
         {isDemo ? 'Demo data. Nothing is saved to a server. Admin PIN 1234, player PIN 1111.' : 'Overnight League'}

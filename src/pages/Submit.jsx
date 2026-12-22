@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLeague } from '../lib/League.jsx'
 import { statsMatchScore } from '../lib/highlights.js'
+import { gamesToSubmit, nextToSubmit } from '../lib/submitGames.js'
 import FriendlyForm from '../components/FriendlyForm.jsx'
+import WhoPin, { useWho } from '../components/WhoPin.jsx'
 import HighlightsUpload from '../components/HighlightsUpload.jsx'
 import { Field, Loading, PageTitle, btnPrimary, inputCls, scoreInputCls, Notice } from '../components/ui.jsx'
 import { celebrate } from '../lib/celebrate.js'
@@ -24,28 +26,34 @@ function PushNudge() {
 }
 
 export default function Submit() {
-  const { data, nameOf, actions, error } = useLeague()
+  const { data, nameOf, actions, pendingByMatch, error } = useLeague()
   const [params] = useSearchParams()
+  const { me, pin, ready } = useWho(data?.players)
   const [friendly, setFriendly] = useState(params.get('type') === 'friendly') // league match or friendly game
   const [matchId, setMatchId] = useState(params.get('match') || '')
   const [hg, setHg] = useState('')
   const [ag, setAg] = useState('')
   const [homeClub, setHomeClub] = useState('')
   const [awayClub, setAwayClub] = useState('')
-  const [playerId, setPlayerId] = useState('')
-  const [pin, setPin] = useState('')
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
   const [shot, setShot] = useState(null) // { stats, blob } from a screenshot
   const [shotKey, setShotKey] = useState(0)
 
-  const match = useMemo(() => data?.matches.find((m) => m.id === matchId), [data, matchId])
+  const mine = useMemo(() => (data && me ? gamesToSubmit(data.matches, me) : []), [data, me])
+  const match = mine.find((m) => m.id === matchId)
+  const clear = () => { setHg(''); setAg(''); setHomeClub(''); setAwayClub(''); setShot(null); setShotKey((k) => k + 1) }
+  // Their next game is picked for them. It stays put once picked: if it drops out (someone else sent the score, or
+  // another player took over the phone), whatever was typed goes with it, so a score never lands on the wrong game.
+  useEffect(() => {
+    if (busy || !data || !me || match) return
+    if (matchId && (hg !== '' || ag !== '')) { clear(); setMsg({ ok: false, text: 'The game you had picked is no longer open for you. Check the match below.' }) }
+    setMatchId(nextToSubmit(mine, pendingByMatch)?.id ?? '')
+  }, [busy, data, me, match]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!data || !nameOf) return <Loading error={error} />
 
   const home = data.players.find((p) => p.id === match?.home)
   const away = data.players.find((p) => p.id === match?.away)
-  const open = data.matches.filter((m) => m.status !== 'final')
-  const whoCan = match ? data.players.filter((p) => [match.home, match.away].includes(p.id)) : []
 
   const send = async (e) => {
     e.preventDefault(); setMsg(null); setBusy(true)
@@ -53,15 +61,15 @@ export default function Submit() {
       // The picture is uploaded only now, at send time, and its read stats are dropped if the typed score no longer matches.
       const imagePath = shot?.blob ? await actions.uploadHighlight(shot.blob) : null
       const keep = shot?.stats && statsMatchScore(shot.stats, Number(hg), Number(ag))
-      const res = await actions.submitScore({ matchId, playerId, pin, hg: Number(hg), ag: Number(ag), homeClub, awayClub, stats: keep ? shot.stats : null, imagePath: keep ? imagePath : null })
+      const res = await actions.submitScore({ matchId, playerId: me, pin, hg: Number(hg), ag: Number(ag), homeClub, awayClub, stats: keep ? shot.stats : null, imagePath: keep ? imagePath : null })
       celebrate()
       setMsg({ ok: true, text: res?.final ? `Match ${match.no} saved. It counts on the table now.` : `Match ${match.no} sent. It shows as PENDING until the admin approves it.` })
-      setHg(''); setAg(''); setPin(''); setShot(null); setShotKey((k) => k + 1)
+      clear(); setMatchId('')
     } catch (x) { setMsg({ ok: false, text: x.message }) } finally { setBusy(false) }
   }
   const scoreCls = `w-full h-16 text-[48px] ${scoreInputCls}`
   const auto = data.config.autoApprove
-  const valid = match && hg !== '' && ag !== '' && playerId && pin.length >= 4
+  const valid = match && hg !== '' && ag !== '' && ready
 
   return (
     <div className="max-w-md mx-auto">
@@ -79,10 +87,11 @@ export default function Submit() {
         </>
       ) : (
       <form onSubmit={send} className="space-y-4">
-        <Field label="Match">
-          <select className={inputCls} value={matchId} onChange={(e) => { setMatchId(e.target.value); setPlayerId(''); setHomeClub(''); setAwayClub('') }}>
-            <option value="">Pick a match</option>
-            {open.map((m) => <option key={m.id} value={m.id}>Slot {m.slot} · #{m.no} · {nameOf(m.home)} v {nameOf(m.away)}</option>)}
+        <WhoPin players={data.players} />
+        <Field label="Your match">
+          <select className={inputCls} value={match ? matchId : ''} disabled={!mine.length} onChange={(e) => { clear(); setMatchId(e.target.value) }}>
+            {!match && <option value="">{me ? 'No games left to play' : 'Pick your name first'}</option>}
+            {mine.map((m) => <option key={m.id} value={m.id}>Slot {m.slot} · #{m.no} · {nameOf(m.home)} v {nameOf(m.away)}{pendingByMatch.has(m.id) ? ' (sent, waiting)' : ''}</option>)}
           </select>
         </Field>
 
@@ -109,19 +118,9 @@ export default function Submit() {
           </Field>
         </div>
 
-        <Field label="I am">
-          <select className={inputCls} value={playerId} onChange={(e) => setPlayerId(e.target.value)} disabled={!match}>
-            <option value="">Pick your name</option>
-            {whoCan.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </Field>
-        <Field label="PIN">
-          <input className={inputCls} type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} />
-        </Field>
-
-        {/* Always shown, so players can see it exists; its buttons switch on once a match, a name and a PIN are chosen. */}
-        <HighlightsUpload key={shotKey} playerId={match ? playerId : ''} pin={pin} uploaderIsHome={match ? playerId === match.home : true}
-          hint={!match ? 'Pick a match first.' : !playerId ? 'Pick your name first.' : pin.length < 4 ? 'Enter your PIN first.' : ''}
+        {/* Always shown, so players can see it exists; its buttons switch on once a name, a PIN and a match are chosen. */}
+        <HighlightsUpload key={shotKey} playerId={match ? me : ''} pin={pin} uploaderIsHome={match ? me === match.home : true}
+          hint={!me ? 'Pick your name first.' : pin.length < 4 ? 'Enter your PIN first.' : !match ? 'You have no games left to play.' : ''}
           onResult={(r) => { setShot(r); if (r.hg != null && r.ag != null) { setHg(String(r.hg)); setAg(String(r.ag)) } }} onClear={() => setShot(null)} />
 
         <Notice msg={msg} />

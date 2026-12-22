@@ -61,7 +61,7 @@ async function main() {
     // A deadline on the next slot (set through Admin, like a real admin would), so the countdown shows up.
     await p.goto(SITE + '/admin'); await settle(p, 500)
     await p.fill('input[type=password]', '1234'); await p.keyboard.press('Enter'); await settle(p, 700)
-    await p.click('button:has-text("Slots")'); await settle(p, 600)
+    await tool(p, 'Matchday', 'Slots'); await settle(p, 600)
     const d = new Date(Date.now() + 2.4 * 864e5), pad = (n) => String(n).padStart(2, '0')
     const input = p.locator('input[type=datetime-local]').nth(6)
     await input.fill(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`)
@@ -73,14 +73,26 @@ async function main() {
     await p.goto(SITE + '/admin'); await settle(p, 500)
     await p.fill('input[type=password]', '1234'); await p.keyboard.press('Enter'); await settle(p, 700)
   }
+  // Admin tools sit in sections: open the section, then the tool.
+  const tool = async (p, section, name) => {
+    await p.locator('[aria-label="Admin sections"]').getByRole('button', { name: section, exact: true }).click()
+    await p.locator(`[aria-label="${section} tools"]`).getByRole('button', { name, exact: true }).click()
+  }
+  const signIn = async (p, id) => {
+    const again = p.locator('button:has-text("Switch player")')
+    if (await again.count()) await again.click()
+    await p.locator('main').getByLabel('I am').selectOption(id); await p.fill('input[type=password]', '1111')
+  }
   const shot = async (p, route, name, { wait = 2000, scrollTo = 0, clip } = {}) => {
     if (route) { await p.goto(SITE + route); await settle(p, wait) }
     if (scrollTo) { await p.evaluate((y) => window.scrollTo(0, y), scrollTo); await settle(p, 900) }
     await p.screenshot({ path: path.join(RAW, name), clip })
   }
 
+  // Each section has its own browser context (its own demo data), so they run side by side.
+  const jobs = []
   // phone
-  {
+  jobs.push((async () => {
     const { ctx, p } = await demoCtx({ width: 390, height: 844 }, 2)
     await shot(p, '/', 'p-home.png')
     await shot(p, '/table', 'p-table.png')
@@ -95,10 +107,10 @@ async function main() {
     await unlock(p)
     await p.click('[role=switch]'); await settle(p, 800)
     await p.screenshot({ path: path.join(RAW, 'p-admin-auto.png') })
-    await p.click('button:has-text("Reminders")'); await settle(p, 1400)
+    await tool(p, 'Matchday', 'Reminders'); await settle(p, 1400)
     await p.evaluate((from) => { document.querySelectorAll('pre').forEach((el) => { el.textContent = el.textContent.split(from).join('https://overnight-league.vercel.app') }) }, SITE)
     await p.screenshot({ path: path.join(RAW, 'p-admin-reminders.png') })
-    await p.click('button:has-text("Slots")'); await settle(p, 1200)
+    await tool(p, 'Matchday', 'Slots'); await settle(p, 1200)
     await p.locator('span:has-text("Slot 6")').first().evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 28)); await settle(p, 900)
     await p.screenshot({ path: path.join(RAW, 'p-admin-slots.png') })
     // slot recap: play through to the Player of the Round and the table
@@ -110,36 +122,34 @@ async function main() {
     for (let i = 0; i < 2; i++) { await p.mouse.click(350, 420); await settle(p, 2300) }
     await p.screenshot({ path: path.join(RAW, 'p-recap-table.png') })
     await ctx.close()
-  }
+  })())
 
   // phone: the newer pages (cup, rivalries, challenges, banter, notifications, charts, admin extras)
-  {
+  jobs.push((async () => {
     const { ctx, p } = await demoCtx({ width: 390, height: 844 }, 2)
     const scrollTo = async (loc, off = 70) => { await loc.first().evaluate((el, o) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - o), off); await settle(p, 900) }
     await unlock(p)
-    await p.click('button:has-text("Cup")'); await settle(p, 500)
+    await tool(p, 'Season', 'Cup'); await settle(p, 500)
     await p.click('button:has-text("Knockout")'); await p.click('button:has-text("Start cup")'); await settle(p, 900)
     await p.screenshot({ path: path.join(RAW, 'p-admin-cup.png') })
-    await p.click('button:has-text("Awards night")'); await settle(p, 800)
+    await tool(p, 'Extras', 'Awards night'); await settle(p, 800)
     await p.screenshot({ path: path.join(RAW, 'p-admin-awards.png') })
-    await p.click('button:has-text("Export")'); await settle(p, 800)
+    await tool(p, 'Extras', 'Export'); await settle(p, 800)
     await p.screenshot({ path: path.join(RAW, 'p-admin-export.png') })
     await shot(p, '/events', 'p-events.png', { wait: 2200 })
     await shot(p, '/rivalries', 'p-rivals.png', { wait: 2200 })
     // a challenge, so the board is not empty
     await p.goto(SITE + '/challenges'); await settle(p, 1200)
-    const who = p.locator('main select').first(), opts = await who.locator('option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean))
-    await who.selectOption(opts[0]); await p.fill('input[type=password]', '1111')
-    await p.locator('main select').nth(1).selectOption(opts[1])
+    await signIn(p, 'p1')
+    await p.locator('main form select').first().selectOption('p2')
     await p.fill('input[maxlength="140"]', 'Loser buys the data.'); await p.click('button:has-text("Send challenge")'); await settle(p, 900)
-    await p.fill('input[type=password]', '1111')
-    await p.locator('main select').nth(1).selectOption(''); await p.fill('input[maxlength="140"]', 'Anyone brave enough? Tonight.')
+    await p.locator('main form select').first().selectOption(''); await p.fill('input[maxlength="140"]', 'Anyone brave enough? Tonight.')
     await p.click('button:has-text("Post to the board")'); await settle(p, 1200)
     await p.screenshot({ path: path.join(RAW, 'p-challenges.png') })
     // banter on a match
     await p.goto(SITE + '/match/m3'); await settle(p, 1600)
-    for (const [i, line] of [[1, 'Easy win, zero chance.'], [2, 'Say that again after the replay.']]) {
-      await p.fill('textarea', line); await p.locator('main select').last().selectOption({ index: i }); await p.fill('input[type=password]', '1111')
+    for (const [id, line] of [['p1', 'Easy win, zero chance.'], ['p2', 'Say that again after the replay.']]) {
+      await p.fill('textarea', line); await signIn(p, id)
       await p.click('button:has-text("Post")'); await settle(p, 900)
     }
     await scrollTo(p.locator('h2:text-is("Banter")'), 40)
@@ -149,10 +159,10 @@ async function main() {
     await scrollTo(p.locator('h2:text-is("Rating over time")'), 60)
     await p.screenshot({ path: path.join(RAW, 'p-charts.png') })
     await ctx.close()
-  }
+  })())
 
   // phone: forecasts, records, season story, light theme, poster
-  {
+  jobs.push((async () => {
     const { ctx, p } = await demoCtx({ width: 390, height: 844 }, 2)
     const scrollTo = async (loc, off = 70) => { await loc.first().evaluate((el, o) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - o), off); await settle(p, 900) }
     await p.goto(SITE + '/title-race'); await settle(p, 2600)
@@ -160,8 +170,11 @@ async function main() {
     await shot(p, '/hall-of-fame', 'p-records.png', { wait: 2600 })
     await p.goto(SITE + '/h2h?a=p4&b=p6'); await settle(p, 2600)
     await scrollTo(p.locator('h2:text-is("Who is favoured?")'), 60); await p.screenshot({ path: path.join(RAW, 'p-favoured.png') })
+    // a player's year: the admin releases it first
+    await unlock(p); await tool(p, 'Extras', 'Year in review'); await settle(p, 800)
+    await p.click('button:has-text("Release 20")'); await settle(p, 800)
     await p.goto(SITE + '/players/p4'); await settle(p, 2200)
-    await p.click("button:has-text('season story')"); await settle(p, 1800)
+    await p.click("button:has-text(\"'s 20\")"); await settle(p, 1800)
     await p.mouse.click(300, 420); await settle(p, 2600)
     await p.screenshot({ path: path.join(RAW, 'p-story.png') })
     await p.keyboard.press('Escape'); await settle(p, 500)
@@ -172,19 +185,19 @@ async function main() {
     await p.evaluate(() => { document.documentElement.dataset.theme = 'light' }); await settle(p, 600)
     await p.screenshot({ path: path.join(RAW, 'p-light.png') })
     await ctx.close()
-  }
+  })())
   // desktop
-  {
+  jobs.push((async () => {
     const { ctx, p } = await demoCtx({ width: 1280, height: 800 }, 1.5)
     await shot(p, '/', 'd-home.png', { wait: 2600 })
     await shot(p, '/all-time', 'd-alltime.png', { wait: 2400 })
     await shot(p, '/players/p4', 'd-player.png', { wait: 2600 })
     await shot(p, '/fixtures', 'd-fixtures.png', { wait: 2200 })
     await ctx.close()
-  }
+  })())
 
   // ------------------------------------------------------------------ 2. share cards, as the site draws them
-  {
+  jobs.push((async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
     const p = await ctx.newPage()
     await p.goto(SITE + '/'); await p.evaluate(() => localStorage.clear()); await p.reload(); await settle(p, 600)
@@ -205,7 +218,8 @@ async function main() {
     await card('card=rules&rule=elo', 'c-rules-elo.png')
     await card('card=rules&rule=awards', 'c-rules-awards.png')
     await ctx.close()
-  }
+  })())
+  await Promise.all(jobs)
 
   // ------------------------------------------------------------------ 3. layouts in the site's look
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 600 }, deviceScaleFactor: 1 })
@@ -313,7 +327,7 @@ async function main() {
 
   await make('screens-forecast.png', 1280, 760, `
     <div class="stage" style="width:1280px;height:760px;padding-top:46px">
-      ${phones([['p-odds.png', 'Title odds', 'The rest of the season, played 10,000 times'], ['p-favoured.png', 'Who is favoured', 'Chances and a likely score for any two'], ['p-records.png', 'All-time records', 'Streaks and big games, on Hall of fame'], ['p-story.png', 'Season story', 'Your own season, tap through']], 250, 36)}
+      ${phones([['p-odds.png', 'Title odds', 'The rest of the season, played 10,000 times'], ['p-favoured.png', 'Who is favoured', 'Chances and a likely score for any two'], ['p-records.png', 'All-time records', 'Streaks and big games, on Hall of fame'], ['p-story.png', 'Your year', 'Your own year in review, tap through']], 250, 36)}
     </div>`)
   await make('screens-more.png', 1280, 760, `
     <div class="stage" style="width:1280px;height:760px;padding-top:46px">

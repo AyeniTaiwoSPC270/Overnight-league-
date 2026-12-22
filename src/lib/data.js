@@ -17,6 +17,8 @@ import { createClient } from '@supabase/supabase-js'
 import { season2Fixtures, generateFixtures } from './fixtures.js'
 import { parseLiveDraw } from './draw.js'
 import { checkSlip, combinedOdds, wallet } from './bets.js'
+import { allRows } from './paging.js'
+import { partsFor, tableOf } from './refresh.js'
 
 const byId_ = (ms) => new Map(ms.map((m) => [m.id, m]))
 
@@ -27,9 +29,7 @@ export const isDemo = !URL || !KEY
 export const highlightUrl = (path) => (path && URL ? `${URL}/storage/v1/object/public/highlights/${path}` : null)
 
 // ---------------------------------------------------------------- Supabase
-function makeSupabaseStore() {
-  const sb = createClient(URL, KEY)
-
+export function makeSupabaseStore(sb = createClient(URL, KEY)) {
   // Every RPC returns { ok, error }. We turn a failure into a thrown Error.
   const rpc = async (fn, args) => {
     const { data, error } = await sb.rpc(fn, args)
@@ -38,67 +38,96 @@ function makeSupabaseStore() {
     return data
   }
   const must = ({ data, error }) => { if (error) throw new Error(error.message); return data }
+  const exact = { count: 'exact' }
+
+  // The season in parts, one request each, so a change can reload only what it touched (see refresh.js).
+  const PARTS = {
+    entries: (id) => sb.from('entries').select('id,clubs,player:players(id,name)').eq('season_id', id).then(must),
+    matches: (id) => sb.from('matches').select('*').eq('season_id', id).order('match_no').then(must),
+    submissions: (id) => sb.from('submissions').select('*, match:matches!inner(season_id)').eq('match.season_id', id).eq('status', 'pending').then(must),
+    slots: (id) => sb.from('slots').select('*').eq('season_id', id).order('slot_no').then(must),
+    predictions: (id) => allRows(() => sb.from('predictions').select('id,match_id,player_id,home_goals,away_goals,points,match:matches!inner(season_id)', exact).eq('match.season_id', id).order('id')),
+    config: () => sb.from('app_config').select('key,value').then(must),
+    everyone: () => sb.from('players').select('id,name').eq('is_admin', false).order('name').then(must),
+    titlePicks: (id) => sb.from('title_picks').select('player_id,pick_id').eq('season_id', id).then(must),
+    odds: (id) => sb.from('match_odds').select('match_id,home,draw,away,line,over,under,match:matches!inner(season_id)').eq('match.season_id', id).then(must),
+    slips: (id) => allRows(() => sb.from('bet_slips').select('id,player_id,stake,total_odds,placed_at,legs:bet_legs(match_id,market,pick,odds,line)', exact).eq('season_id', id).order('placed_at').order('id')),
+    // Friendlies are casual games outside the league: read here, but never mixed into matches.
+    friendlies: () => allRows(() => sb.from('friendlies').select('*', exact).order('created_at', { ascending: false }).order('id')),
+    // Banter and challenges are small: the latest of each is plenty (older comments sit on old matches).
+    comments: () => sb.from('match_comments').select('id,match_id,player_id,body,created_at').order('created_at', { ascending: false }).limit(1000).then(must),
+    challenges: () => sb.from('challenges').select('id,from_id,to_id,message,status,accepted_by,friendly_id,created_at').order('created_at', { ascending: false }).limit(200).then(must),
+  }
+  // What was last read: { season, parts, at }. `at` remembers which load filled each part, so a slow answer that
+  // arrives late never overwrites a newer one.
+  let kept = null
+  let loads = 0
+
+  const snapshot = ({ season, seasons, parts }) => {
+    const { entries, matches, submissions, slots, predictions, config, everyone, titlePicks, odds, slips, friendlies, comments, challenges } = parts
+    const cfg = (key) => config.find((c) => c.key === key)?.value
+    const byEntry = new Map(entries.map((e) => [e.id, e.player.id]))
+    return {
+      season,
+      players: entries.map((e) => ({ id: e.player.id, name: e.player.name, entryId: e.id, clubs: e.clubs ?? [] }))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+      matches: matches.map((m) => ({
+        id: m.id, no: m.match_no, slot: m.slot, round: m.round, cycle: m.cycle,
+        home: byEntry.get(m.home_entry_id), away: byEntry.get(m.away_entry_id),
+        homeEntry: m.home_entry_id, awayEntry: m.away_entry_id,
+        hg: m.home_goals, ag: m.away_goals, homeClub: m.home_club, awayClub: m.away_club,
+        status: m.status, approvedAt: m.approved_at, stats: m.stats, imagePath: m.image_path, forfeit: m.forfeit ?? null,
+      })),
+      submissions: submissions.map((s) => ({ id: s.id, matchId: s.match_id, hg: s.home_goals, ag: s.away_goals, homeClub: s.home_club, awayClub: s.away_club, by: s.submitted_by, createdAt: s.created_at, stats: s.stats, imagePath: s.image_path })),
+      slots: slots.map((s) => ({ slot: s.slot_no, startedAt: s.started_at, deadline: s.deadline ?? null })),
+      predictions: predictions.map((x) => ({ id: x.id, matchId: x.match_id, playerId: x.player_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
+      titlePicks: titlePicks.map((x) => ({ playerId: x.player_id, pickId: x.pick_id })),
+      odds: odds.map((o) => ({ matchId: o.match_id, home: Number(o.home), draw: Number(o.draw), away: Number(o.away), line: Number(o.line), over: Number(o.over), under: Number(o.under) })),
+      slips: slips.map((x) => ({ id: x.id, playerId: x.player_id, stake: x.stake, totalOdds: Number(x.total_odds), placedAt: x.placed_at,
+        legs: x.legs.map((l) => ({ matchId: l.match_id, market: l.market, pick: l.pick, odds: Number(l.odds), line: l.line == null ? null : Number(l.line) })) })),
+      friendlies: friendlies.map((f) => ({ id: f.id, home: f.home_id, away: f.away_id, hg: f.home_goals, ag: f.away_goals, status: f.status, createdAt: f.created_at, stats: f.stats, imagePath: f.image_path })),
+      allPlayers: everyone, seasons, config: {
+        predictOwnMatch: (cfg('predict_own_match') ?? 'true') === 'true',
+        autoApprove: cfg('auto_approve') === 'true',
+      },
+      comments: comments.map((c) => ({ id: c.id, matchId: c.match_id, playerId: c.player_id, body: c.body, createdAt: c.created_at })).reverse(),
+      challenges: challenges.map((c) => ({ id: c.id, from: c.from_id, to: c.to_id, message: c.message, status: c.status, acceptedBy: c.accepted_by, friendlyId: c.friendly_id, createdAt: c.created_at })),
+      cups: parseCups(cfg('cups')),
+      yearsReleased: parseYears(cfg('year_recap_released')),
+    }
+  }
 
   return {
-    async load() {
-      const seasons = must(await sb.from('seasons').select('id,name,status').order('created_at', { ascending: false }))
+    /** Loads the season. `tables`: only what a change to these tables can affect; leave it out to load everything. */
+    async load(tables) {
+      const turn = ++loads
+      const read = async (names, id) => Object.fromEntries(await Promise.all(names.map(async (n) => [n, await PARTS[n](id)])))
+      const readSeasons = () => sb.from('seasons').select('id,name,status').order('created_at', { ascending: false }).then(must)
+      const some = kept && partsFor(tables)
+      const was = kept?.season
+      // Seasons and settings send no live events of their own, so they ride along with every reload (two tiny reads).
+      const [seasons, fresh] = await Promise.all([readSeasons(), some ? read([...some, 'config'], was.id) : null])
       // The live season if there is one, else the latest (for example right after finishing a season).
       const season = seasons.find((x) => x.status === 'live') ?? seasons[0]
       if (!season) throw new Error('No season found. Did you run seed.sql?')
-      const [entries, matches, subs, slots, preds, cfg, everyone, picks, oddsRows, slipRows, friendlyRows, commentRows, challengeRows] = await Promise.all([
-        sb.from('entries').select('id,clubs,player:players(id,name)').eq('season_id', season.id).then(must),
-        sb.from('matches').select('*').eq('season_id', season.id).order('match_no').then(must),
-        sb.from('submissions').select('*, match:matches!inner(season_id)').eq('match.season_id', season.id).eq('status', 'pending').then(must),
-        sb.from('slots').select('*').eq('season_id', season.id).order('slot_no').then(must),
-        sb.from('predictions').select('id,match_id,player_id,home_goals,away_goals,points,match:matches!inner(season_id)').eq('match.season_id', season.id).then(must),
-        sb.from('app_config').select('key,value').then(must),
-        sb.from('players').select('id,name').eq('is_admin', false).order('name').then(must),
-        sb.from('title_picks').select('player_id,pick_id').eq('season_id', season.id).then(must),
-        sb.from('match_odds').select('match_id,home,draw,away,line,over,under,match:matches!inner(season_id)').eq('match.season_id', season.id).then(must),
-        sb.from('bet_slips').select('id,player_id,stake,total_odds,placed_at,legs:bet_legs(match_id,market,pick,odds,line)').eq('season_id', season.id).order('placed_at').then(must),
-        // Friendlies are casual games outside the league: read here, but never mixed into matches.
-        sb.from('friendlies').select('*').order('created_at', { ascending: false }).then(must),
-        // Banter and challenges are small: the latest of each is plenty (older comments sit on old matches).
-        sb.from('match_comments').select('id,match_id,player_id,body,created_at').order('created_at', { ascending: false }).limit(1000).then(must),
-        sb.from('challenges').select('id,from_id,to_id,message,status,accepted_by,friendly_id,created_at').order('created_at', { ascending: false }).limit(200).then(must),
-      ])
-      const byEntry = new Map(entries.map((e) => [e.id, e.player.id]))
-      return {
-        season,
-        players: entries.map((e) => ({ id: e.player.id, name: e.player.name, entryId: e.id, clubs: e.clubs ?? [] }))
-          .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
-        matches: matches.map((m) => ({
-          id: m.id, no: m.match_no, slot: m.slot, round: m.round, cycle: m.cycle,
-          home: byEntry.get(m.home_entry_id), away: byEntry.get(m.away_entry_id),
-          homeEntry: m.home_entry_id, awayEntry: m.away_entry_id,
-          hg: m.home_goals, ag: m.away_goals, homeClub: m.home_club, awayClub: m.away_club,
-          status: m.status, approvedAt: m.approved_at, stats: m.stats, imagePath: m.image_path, forfeit: m.forfeit ?? null,
-        })),
-        submissions: subs.map((s) => ({ id: s.id, matchId: s.match_id, hg: s.home_goals, ag: s.away_goals, homeClub: s.home_club, awayClub: s.away_club, by: s.submitted_by, createdAt: s.created_at, stats: s.stats, imagePath: s.image_path })),
-        slots: slots.map((s) => ({ slot: s.slot_no, startedAt: s.started_at, deadline: s.deadline ?? null })),
-        predictions: preds.map((x) => ({ id: x.id, matchId: x.match_id, playerId: x.player_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
-        titlePicks: picks.map((x) => ({ playerId: x.player_id, pickId: x.pick_id })),
-        odds: oddsRows.map((o) => ({ matchId: o.match_id, home: Number(o.home), draw: Number(o.draw), away: Number(o.away), line: Number(o.line), over: Number(o.over), under: Number(o.under) })),
-        slips: slipRows.map((x) => ({ id: x.id, playerId: x.player_id, stake: x.stake, totalOdds: Number(x.total_odds), placedAt: x.placed_at,
-          legs: x.legs.map((l) => ({ matchId: l.match_id, market: l.market, pick: l.pick, odds: Number(l.odds), line: l.line == null ? null : Number(l.line) })) })),
-        friendlies: friendlyRows.map((f) => ({ id: f.id, home: f.home_id, away: f.away_id, hg: f.home_goals, ag: f.away_goals, status: f.status, createdAt: f.created_at, stats: f.stats, imagePath: f.image_path })),
-        allPlayers: everyone, seasons, config: {
-          predictOwnMatch: (cfg.find((c) => c.key === 'predict_own_match')?.value ?? 'true') === 'true',
-          autoApprove: cfg.find((c) => c.key === 'auto_approve')?.value === 'true',
-        },
-        comments: commentRows.map((c) => ({ id: c.id, matchId: c.match_id, playerId: c.player_id, body: c.body, createdAt: c.created_at })).reverse(),
-        challenges: challengeRows.map((c) => ({ id: c.id, from: c.from_id, to: c.to_id, message: c.message, status: c.status, acceptedBy: c.accepted_by, friendlyId: c.friendly_id, createdAt: c.created_at })),
-        cups: parseCups(cfg.find((c) => c.key === 'cups')?.value),
-        yearsReleased: parseYears(cfg.find((c) => c.key === 'year_recap_released')?.value),
+      const same = fresh && kept.season.id === was.id && season.id === was.id
+      const parts = same ? fresh : await read(Object.keys(PARTS), season.id)
+      if (kept?.season.id !== season.id) {
+        if (kept && turn < kept.turn) return snapshot(kept) // a newer load already moved on to another season
+        kept = { parts: {}, at: {} }
       }
+      for (const [name, rows] of Object.entries(parts)) if (turn > (kept.at[name] ?? 0)) { kept.parts[name] = rows; kept.at[name] = turn }
+      if (turn > (kept.turn ?? 0)) Object.assign(kept, { season, seasons, turn })
+      return snapshot(kept)
     },
     // Every season's finished matches, for Seasons / All-time / Hall of fame. Player ids are global.
     async loadHistory() {
       const [seasons, entries, matches, preds] = await Promise.all([
         sb.from('seasons').select('id,name,status,created_at').order('created_at').then(must),
         sb.from('entries').select('id,season_id,player:players(id,name)').then(must),
-        sb.from('matches').select('id,season_id,match_no,slot,cycle,home_entry_id,away_entry_id,home_goals,away_goals,stats,image_path,forfeit,approved_at').eq('status', 'final').then(must),
-        sb.from('predictions').select('player_id,match_id,home_goals,away_goals,points,match:matches!inner(season_id)').then(must),
+        // These two grow every season, so they are read in pages: one request stops at 1000 rows without saying so.
+        allRows(() => sb.from('matches').select('id,season_id,match_no,slot,cycle,home_entry_id,away_entry_id,home_goals,away_goals,stats,image_path,forfeit,approved_at', exact).eq('status', 'final').order('id')).then((rows) => rows.sort((a, b) => a.match_no - b.match_no)),
+        allRows(() => sb.from('predictions').select('player_id,match_id,home_goals,away_goals,points,match:matches!inner(season_id)', exact).order('id')),
       ])
       const entry = new Map(entries.map((e) => [e.id, e]))
       return seasons.map((season) => ({
@@ -112,14 +141,15 @@ function makeSupabaseStore() {
         predictions: preds.filter((x) => x.match.season_id === season.id).map((x) => ({ playerId: x.player_id, matchId: x.match_id, hg: x.home_goals, ag: x.away_goals, points: x.points })),
       }))
     },
-    // Live updates: any change to results, submissions or slots triggers a reload.
+    // Live updates: any change is passed on as the table to reload (null = everything).
     subscribe(onChange) {
       const ch = sb.channel('league')
-      for (const table of ['matches', 'submissions', 'slots', 'predictions', 'title_picks', 'match_odds', 'bet_slips', 'bet_legs', 'friendlies', 'match_comments', 'challenges']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
+      for (const table of ['matches', 'submissions', 'slots', 'predictions', 'title_picks', 'match_odds', 'bet_slips', 'bet_legs', 'friendlies', 'match_comments', 'challenges']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, (e) => onChange(tableOf(e)))
       ch.subscribe()
       return () => sb.removeChannel(ch)
     },
     verifyAdmin: (pin) => rpc('verify_admin', { p_pin: pin }),
+    verifyPlayer: (playerId, pin) => rpc('verify_player', { p_player: playerId, p_pin: pin }),
     // Highlights: the picture goes to the public `highlights` bucket; the reader endpoint (api/read-highlights.js) never stores it.
     async uploadHighlight(blob) {
       const path = `${crypto.randomUUID()}.jpg`
@@ -373,6 +403,7 @@ function makeDemoStore() {
     },
     subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb) },
     async verifyAdmin(pin) { adminOk(pin); return { ok: true } },
+    async verifyPlayer(_playerId, pin) { if (pin !== PLAYER_PIN) throw new Error('Wrong PIN'); return { ok: true } },
     async uploadHighlight() { return null },
     async readHighlights() { throw new Error('Reading screenshots needs the live site. Type the score instead.') },
     async friendlySubmit(a) {

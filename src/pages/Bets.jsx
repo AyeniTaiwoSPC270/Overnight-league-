@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLeague } from '../lib/League.jsx'
 import { Badge, Card, Empty, Field, Loading, PageTitle, btnPrimary, btnSecondary, inputCls, Notice } from '../components/ui.jsx'
+import { SignIn, useWho } from '../components/WhoPin.jsx'
 import { Chip } from '../components/OddsChips.jsx'
 import { Count } from '../components/Motion.jsx'
 import { MAX_LEGS, MIN_STAKE, PICK_LABEL, START_COINS, checkSlip, combinedOdds, payout, slipState, wallet } from '../lib/bets.js'
@@ -72,12 +73,15 @@ function Slip({ legs, setLegs, free, playerId, pin }) {
 
   const place = async () => {
     setBusy(true); setMsg(null)
+    let placed = 0
     try {
       const wire = (l) => ({ match: l.matchId, market: l.market, pick: l.pick })
-      if (multi) await actions.placeBet({ seasonId: data.season.id, playerId, pin, stake: n, legs: legs.map(wire) })
-      else for (const l of legs) await actions.placeBet({ seasonId: data.season.id, playerId, pin, stake: n, legs: [wire(l)] })
-      setLegs([]); setMsg({ ok: true, text: 'Bet placed. Good luck.' }); celebrate()
-    } catch (x) { setMsg({ ok: false, text: x.message }) } finally { setBusy(false) }
+      const bet = (ls) => ({ seasonId: data.season.id, playerId, pin, stake: n, legs: ls.map(wire) })
+      if (multi) { await actions.placeBets([bet(legs)]); setLegs([]) }
+      // Each single leaves the slip the moment it is placed, so trying again after an error never places it twice.
+      else await actions.placeBets(legs.map((l) => bet([l])), (b) => { placed++; const [w] = b.legs; setLegs((cur) => cur.filter((l) => key(l) !== `${w.match}:${w.market}`)) })
+      setMsg({ ok: true, text: placed > 1 ? `${placed} bets placed. Good luck.` : 'Bet placed. Good luck.' }); celebrate()
+    } catch (x) { setMsg({ ok: false, text: placed ? `${placed} bet${placed > 1 ? 's' : ''} placed. The rest stay on the slip: ${x.message}` : x.message }) } finally { setBusy(false) }
   }
   const label = (l) => {
     const m = matchById.get(l.matchId)
@@ -115,10 +119,10 @@ function Slip({ legs, setLegs, free, playerId, pin }) {
 
 export default function Bets() {
   const { data, nameOf, oddsFor, matchById, error } = useLeague()
-  const [playerId, setPlayerId] = useState('')
-  const [pin, setPin] = useState('')
-  const [who, setWho] = useState(null)
+  const { me: signed, pin, signedIn } = useWho(data?.players)
+  const who = signedIn ? signed : null
   const [legs, setLegs] = useState([])
+  useEffect(() => { setLegs([]) }, [signed]) // a slip belongs to the player who built it
   const live = data?.season.status === 'live'
 
   const published = useMemo(() => new Set((data?.odds || []).map((o) => o.matchId)), [data])
@@ -143,21 +147,10 @@ export default function Bets() {
       <PageTitle title="Odds & bets" sub="fake coins · no real money" />
       <div className="grid gap-4 lg:grid-cols-[1fr_22rem] items-start">
         <div className="space-y-4">
-          {!who ? (
-            <Card title="Place a bet">
-              <form onSubmit={(e) => { e.preventDefault(); setWho(playerId) }} className="grid gap-3 sm:grid-cols-3 items-end max-w-2xl">
-                <Field label="I am"><select className={inputCls} value={playerId} onChange={(e) => setPlayerId(e.target.value)}><option value="">Pick your name</option>{data.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-                <Field label="PIN"><input className={inputCls} type="password" inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} /></Field>
-                <button className={btnPrimary} disabled={!playerId || pin.length < 4 || !live}>Start betting</button>
-              </form>
-              <p className="text-ink-muted text-[13px] mt-3">Everyone starts with {START_COINS} coins. Back a result (1 X 2) or over/under goals, alone or in a multi. Betting closes when the admin starts the slot. The richest player at the end of the season wins bragging rights.</p>
-            </Card>
-          ) : (
-            <div className="flex items-center justify-between gap-3 bg-surface border border-line rounded-[6px] px-4 py-3">
-              <p>Betting as <b>{nameOf(who)}</b> · <b className="text-lime"><Count value={me.free} /></b> free coins{me.open > 0 && <span className="text-ink-muted"> ({me.open} in play)</span>}</p>
-              <button className={btnSecondary} onClick={() => { setWho(null); setPin(''); setLegs([]) }}>Switch</button>
-            </div>
-          )}
+          <SignIn players={data.players} title="Place a bet" button="Start betting" disabled={!live}>
+            {who ? <p className="mt-2"><b className="text-lime"><Count value={me.free} /></b> free coins{me.open > 0 && <span className="text-ink-muted"> ({me.open} in play)</span>}</p>
+              : <p className="text-ink-muted text-[13px] mt-3">Everyone starts with {START_COINS} coins. Back a result (1 X 2) or over/under goals, alone or in a multi. Betting closes when the admin starts the slot. The richest player at the end of the season wins bragging rights.</p>}
+          </SignIn>
 
           {!live && <Card><Empty>This season is finished, so betting is closed. Below are the final standings and what the odds were.</Empty></Card>}
           {live && !slots.length && <Card><Empty title="No games open">The admin publishes the odds, and a slot closes when it starts. Check back before the next slot.</Empty></Card>}

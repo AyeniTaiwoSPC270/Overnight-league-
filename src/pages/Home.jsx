@@ -23,7 +23,7 @@ function LatestFriendlies({ data }) {
 // to take it down, set FLYER to null.
 const FLYER = { src: '/flyer.jpg', title: 'Who sabi pass?', sub: '10PM till daddy calls · Abiodun Sadiq Shop · to register, call Specstar' }
 
-function EventFlyer() {
+function EventFlyer({ className = '' }) {
   const [msg, setMsg] = useState('')
   if (!FLYER) return null
   const share = async () => {
@@ -36,7 +36,7 @@ function EventFlyer() {
     } catch (e) { if (e.name !== 'AbortError') setMsg('Could not share. Long-press the picture to save it.') }
   }
   return (
-    <Card title="Next event" className="mb-4">
+    <Card title="Next event" className={className}>
       <div className="flex gap-4 items-start">
         <a href={FLYER.src} target="_blank" rel="noreferrer" className="block shrink-0 w-32 sm:w-56">
           <img src={FLYER.src} alt={`Event flyer: ${FLYER.title} ${FLYER.sub}`} className="w-full rounded-[6px] border border-line" loading="lazy" width="1080" height="1920" />
@@ -69,7 +69,6 @@ function FinishedHome({ data, table, finals, awards, history }) {
   return (
     <>
       <PageTitle title={`${data.season.name} · Champions`} sub={`${finals.length} matches · ${goals} goals · final standings`} />
-      <EventFlyer />
       <div className="mo-banner relative overflow-hidden bg-lime text-bg rounded-[6px] p-4 sm:p-6 mb-4 flex flex-wrap items-center justify-between gap-4">
         <Floaters seed={7} color="#0a0d13" />
         <div aria-hidden className="rc-shine absolute inset-0 pointer-events-none" />
@@ -83,6 +82,7 @@ function FinishedHome({ data, table, finals, awards, history }) {
           <Link to="/seasons" className="display bg-bg text-ink rounded-[6px] h-11 px-4 tracking-[0.08em] inline-flex items-center">Season recaps</Link>
         </div>
       </div>
+      <EventFlyer className="mb-4" />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Podium" className="lg:col-span-1">
           <div className="flex items-end justify-center gap-2 pt-2">
@@ -147,7 +147,6 @@ export default function Home() {
   return (
     <>
       <PageTitle title={`${data.season.name} · Matchday`} sub={`After slot ${lastFullSlot} of ${data.slots.length} · ${finals.length} of ${data.matches.length} played`} />
-      <EventFlyer />
       {por && (
         <div className="mo-banner relative overflow-hidden bg-lime text-bg rounded-[6px] p-4 sm:p-5 mb-4 flex flex-wrap items-center justify-between gap-3">
           <Floaters seed={por.slot} color="#0a0d13" />
@@ -177,6 +176,7 @@ export default function Home() {
           {next.length && nextSlot ? next.map((m, i) => <div key={m.id} className="mo-row" style={{ '--d': `${0.3 + i * 0.1}s` }}><MatchRow m={m} nameOf={nameOf} pending={pendingByMatch.has(m.id)} /></div>) : <Empty>All matches played.</Empty>}
         </Card>
 
+        <EventFlyer className="lg:col-span-3" />
         <Card className="lg:col-span-2" title="League table" right={<Link to="/table">Full table</Link>} pad={false}>
           <LeagueTable rows={table} />
         </Card>

@@ -10,6 +10,9 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
 })
+// The host answers a missing file with the home page. That must never be saved under a script's name.
+const isPage = (r) => (r.headers.get('content-type') || '').includes('text/html')
+
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url)
   if (req.method !== 'GET' || url.origin !== self.location.origin) return
@@ -22,7 +25,7 @@ self.addEventListener('fetch', (e) => {
   // Built files and icons have a new name whenever they change, so the saved copy is always right. Audio and
   // video are big and only needed online: leave them alone.
   if (url.pathname.startsWith('/assets/') || /\.(png|svg|webmanifest|woff2?)$/.test(url.pathname)) {
-    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy)) } return r })))
+    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((r) => { if (r.ok && !isPage(r)) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy)) } return r })))
   }
 })
 
@@ -30,8 +33,11 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {}
   try { d = e.data ? e.data.json() : {} } catch { d = { body: e.data && e.data.text() } }
+  // One notification per kind and page: banter on two matches shows as two, while news about the same match replaces the
+  // older one. renotify buzzes again for the newer one instead of swapping it in silently.
+  const tag = d.tag ? `${d.tag}:${d.url || '/'}` : undefined
   e.waitUntil(self.registration.showNotification(d.title || 'Overnight League', {
-    body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.tag || undefined, data: { url: d.url || '/' },
+    body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag, renotify: Boolean(tag), data: { url: d.url || '/' },
   }))
 })
 self.addEventListener('notificationclick', (e) => {

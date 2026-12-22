@@ -5,28 +5,32 @@ import './index.css'
 import { LeagueProvider } from './lib/League.jsx'
 import { Layout } from './components/ui.jsx'
 import Home from './pages/Home.jsx'
-import Table from './pages/Table.jsx'
-import Fixtures from './pages/Fixtures.jsx'
-import Match from './pages/Match.jsx'
-import Submit from './pages/Submit.jsx'
-import Players from './pages/Players.jsx'
-import H2H from './pages/H2H.jsx'
-import Challenges from './pages/Challenges.jsx'
-import Notifications from './pages/Notifications.jsx'
-import Poster from './pages/Poster.jsx'
-import Rivalries from './pages/Rivalries.jsx'
-import Events from './pages/Events.jsx'
-import Awards from './pages/Awards.jsx'
-import Admin from './pages/Admin.jsx'
-import Predictions from './pages/Predictions.jsx'
-import TitleRace from './pages/TitleRace.jsx'
-import Seasons from './pages/Seasons.jsx'
-import AllTime from './pages/AllTime.jsx'
-import HallOfFame from './pages/HallOfFame.jsx'
-import Share from './pages/Share.jsx'
-import Stats from './pages/Stats.jsx'
-import Friendlies from './pages/Friendlies.jsx'
-import Bets from './pages/Bets.jsx'
+import { lazyPage } from './lib/lazyPage.js'
+
+// Home comes with the site. Every other page is fetched when it is first opened, so a phone on mobile data does not
+// download the admin tools and the share cards just to see the table.
+const Table = lazyPage(() => import('./pages/Table.jsx'))
+const Fixtures = lazyPage(() => import('./pages/Fixtures.jsx'))
+const Match = lazyPage(() => import('./pages/Match.jsx'))
+const Submit = lazyPage(() => import('./pages/Submit.jsx'))
+const Players = lazyPage(() => import('./pages/Players.jsx'))
+const H2H = lazyPage(() => import('./pages/H2H.jsx'))
+const Challenges = lazyPage(() => import('./pages/Challenges.jsx'))
+const Notifications = lazyPage(() => import('./pages/Notifications.jsx'))
+const Poster = lazyPage(() => import('./pages/Poster.jsx'))
+const Rivalries = lazyPage(() => import('./pages/Rivalries.jsx'))
+const Events = lazyPage(() => import('./pages/Events.jsx'))
+const Awards = lazyPage(() => import('./pages/Awards.jsx'))
+const Admin = lazyPage(() => import('./pages/Admin.jsx'))
+const Predictions = lazyPage(() => import('./pages/Predictions.jsx'))
+const TitleRace = lazyPage(() => import('./pages/TitleRace.jsx'))
+const Seasons = lazyPage(() => import('./pages/Seasons.jsx'))
+const AllTime = lazyPage(() => import('./pages/AllTime.jsx'))
+const HallOfFame = lazyPage(() => import('./pages/HallOfFame.jsx'))
+const Share = lazyPage(() => import('./pages/Share.jsx'))
+const Stats = lazyPage(() => import('./pages/Stats.jsx'))
+const Friendlies = lazyPage(() => import('./pages/Friendlies.jsx'))
+const Bets = lazyPage(() => import('./pages/Bets.jsx'))
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -64,6 +68,9 @@ createRoot(document.getElementById('root')).render(
     </BrowserRouter>
   </StrictMode>,
 )
+
+// The pages one tap away on a phone are fetched quietly once Home is up, so opening them is still instant.
+window.addEventListener('load', () => setTimeout(() => [Table, Fixtures, Submit, Predictions].forEach((p) => p.preload()), 2000))
 
 // Installable and tolerant of a bad connection. Production only, so the dev server never serves stale files.
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
